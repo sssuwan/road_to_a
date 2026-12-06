@@ -74,7 +74,7 @@ module renderer (
 );
     // -----------------------------------------------------------------------
     // Page transitions (frame based): the START cover slides up off the desk,
-    // the QUIZ sheet slides in from the bottom and slides back down afterwards.
+    // the QUIZ / GAME OVER / WIN sheets slide in from the bottom, the QUIZ sheet slides back down afterwards.
     // Pixels on the moving page are drawn as that screen at a shifted y (ye),
     // the rest as the screen underneath. Armed after the first frame.
     // -----------------------------------------------------------------------
@@ -88,7 +88,7 @@ module renderer (
     wire       frame_tk = (x == 10'd0) && (y == 10'd480);    // once per frame, in vertical blank
     reg  [2:0] grp_prev;
     reg  [4:0] scr_prev, tr_base_code;
-    reg  [1:0] tr_mode;      // 0 none, 1 cover up (START->PLAY), 2 quiz in (PLAY->QUIZ), 3 quiz out (QUIZ->PLAY)
+    reg  [1:0] tr_mode;      // 0 none, 1 cover up (START->PLAY), 2 sheet in (PLAY->QUIZ/OVER/WIN), 3 quiz out (QUIZ->PLAY)
     reg  [8:0] tr_off;       // distance travelled, 0..480 px
     reg        tr_armed;
     always @(posedge clk or negedge rst_n) begin
@@ -103,7 +103,8 @@ module renderer (
                 tr_off       <= 9'd0;
                 tr_base_code <= scr_prev;
                 if (grp_prev == 3'd1 && grp_in == 3'd0)      tr_mode <= 2'd1;
-                else if (grp_prev == 3'd0 && grp_in == 3'd2) tr_mode <= 2'd2;
+                else if (grp_prev == 3'd0 && (grp_in == 3'd2 || grp_in == 3'd3 || grp_in == 3'd4))
+                                                             tr_mode <= 2'd2;   // QUIZ, GAME OVER, WIN slide in
                 else if (grp_prev == 3'd2 && grp_in == 3'd0) tr_mode <= 2'd3;
                 else                                         tr_mode <= 2'd0;
             end else if (frame_tk && tr_mode != 2'd0) begin
@@ -133,7 +134,7 @@ module renderer (
             ye_r <= 10'd0; scr_e_r <= 5'd13; tr_edge_r <= 1'b0; tr_band_r <= 1'b0;
         end else if (x == 10'd799) begin
             ye_r      <= ye_nx;
-            scr_e_r   <= tr_ov_nx ? ((tr_mode == 2'd1) ? 5'd13 : 5'd6) :
+            scr_e_r   <= tr_ov_nx ? ((tr_mode == 2'd1) ? 5'd13 : (tr_mode == 2'd3) ? 5'd6 : screen) :
                          (tr_mode == 2'd2) ? tr_base_code : screen;
             // page edge line and a soft shadow on the screen underneath
             tr_edge_r <= tr_ov_nx && (((tr_mode == 2'd1) && (ye_nx == 10'd479)) || ((tr_mode != 2'd1) && (ye_nx == 10'd0)));
@@ -600,7 +601,7 @@ module renderer (
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) over_t <= 8'd0;
         else if (screen != 5'd14) over_t <= 8'd0;
-        else if (frame_tk && over_t != 8'hff) over_t <= over_t + 8'd1;
+        else if (frame_tk && over_t != 8'hff && tr_mode == 2'd0) over_t <= over_t + 8'd1;   // starts once the sheet has slid in
     end
     bin2bcd u_best (.bin(best_sc), .th(bsth), .hu(bshu), .te(bste), .on(bson));
 
@@ -1717,15 +1718,17 @@ module renderer (
         ((fx_lines >= 5'd3) && (x1 >= 10'd424 && x1 < 10'd446 && y1 >= 10'd148 && y1 < 10'd170) && star11(st3x[4:1], st3y[4:1])));
 
     // ---------------- Student walking along the grade road (header strip) ----------------
-    // Target x = box centre of the current grade + progress towards the next grade (0..39 px),
-    // computed in a 3-stage pipeline; the student then walks 1 px every 2 frames to the target.
-    //   F 0..150, D 150..400, C 400..750, B 750..1200, A 1200..2000 (k = 40 * 1024 / span)
+    // Drawn 2x (18 x 24 px, y 34..57): it stands in front of the header strip, just under the grade boxes.
+    // Target x = box centre of the current grade + progress towards the next grade (0..39 px, 0..23 in A
+    // so it stops before the professor), computed in a 3-stage pipeline; the student then walks
+    // 1 px every 2 frames to the target.
+    //   F 0..150, D 150..400, C 400..750, B 750..1200, A 1200..2000 (k = 40 * 1024 / span, A: 24 * 1024 / 800)
     wire [13:0] wk_lo   = (grade == 3'd0) ? 14'd0   : (grade == 3'd1) ? 14'd150 :
                           (grade == 3'd2) ? 14'd400 : (grade == 3'd3) ? 14'd750 : 14'd1200;
     wire [9:0]  wk_span = (grade == 3'd0) ? 10'd150 : (grade == 3'd1) ? 10'd250 :
                           (grade == 3'd2) ? 10'd350 : (grade == 3'd3) ? 10'd450 : 10'd800;
     wire [8:0]  wk_kw   = (grade == 3'd0) ? 9'd273  : (grade == 3'd1) ? 9'd164 :
-                          (grade == 3'd2) ? 9'd117  : (grade == 3'd3) ? 9'd91  : 9'd51;
+                          (grade == 3'd2) ? 9'd117  : (grade == 3'd3) ? 9'd91  : 9'd30;
     wire [13:0] wk_raw  = (score > wk_lo) ? (score - wk_lo) : 14'd0;
     reg  [9:0]  wk_diff, wk_base_a, wk_base_b, wk_tgt, wk_x;
     reg  [8:0]  wk_k;
@@ -1733,12 +1736,12 @@ module renderer (
     reg         wk_div;
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            wk_diff <= 10'd0; wk_k <= 9'd0; wk_base_a <= 10'd344; wk_base_b <= 10'd344;
-            wk_prod <= 19'd0; wk_tgt <= 10'd344; wk_x <= 10'd344; wk_div <= 1'b0;
+            wk_diff <= 10'd0; wk_k <= 9'd0; wk_base_a <= 10'd339; wk_base_b <= 10'd339;
+            wk_prod <= 19'd0; wk_tgt <= 10'd339; wk_x <= 10'd339; wk_div <= 1'b0;
         end else begin
             wk_diff   <= (wk_raw > {4'd0, wk_span}) ? wk_span : wk_raw[9:0];
             wk_k      <= wk_kw;
-            wk_base_a <= 10'd344 + ({7'd0, grade} * 10'd40);
+            wk_base_a <= 10'd339 + ({7'd0, grade} * 10'd40);
             wk_prod   <= wk_diff * wk_k;
             wk_base_b <= wk_base_a;
             wk_tgt    <= wk_base_b + {1'b0, wk_prod[18:10]};
@@ -1756,9 +1759,12 @@ module renderer (
     wire wk_moving = (wk_x != wk_tgt);
     wire wk_left   = (wk_tgt < wk_x);
     wire [9:0] wk_dx = x1 - wk_x;
-    wire in_wk_box = (scr1 == 3'd0) && (x1 >= wk_x) && (wk_dx < 10'd9) && (y1 >= 10'd34) && (y1 <= 10'd45);
-    wire [3:0] wk_lx = wk_left ? (4'd8 - wk_dx[3:0]) : wk_dx[3:0];
-    wire [3:0] wk_ly = y1[3:0] - 4'd2;                         // 34 -> 0
+    wire in_wk_box = (scr1 == 3'd0) && (x1 >= wk_x) && (wk_dx < 10'd18) && (y1 >= 10'd34) && (y1 <= 10'd57);
+    wire [3:0] wk_lx = wk_left ? (4'd8 - wk_dx[4:1]) : wk_dx[4:1];
+    wire [9:0] wk_y  = y1 - 10'd34;
+    wire [3:0] wk_ly = wk_y[4:1];                              // 2x: 34..57 -> 0..11
+    // soft shadow under the feet
+    wire wk_shadow = (scr1 == 3'd0) && (y1 == 10'd58) && (x1 >= wk_x + 10'd2) && (x1 < wk_x + 10'd16);
     wire [2:0] wk_ci = in_wk_box ? stu_px(wk_lx, wk_ly, wk_moving && wk_x[2]) : 3'd0;
     wire [11:0] wk_rgb = (wk_ci == 3'd1) ? 12'h432 : (wk_ci == 3'd2) ? 12'hfc9 :
                          (wk_ci == 3'd3) ? 12'h39d : (wk_ci == 3'd4) ? 12'h236 :
@@ -2043,6 +2049,7 @@ module renderer (
             if (bc_hdl)  rgb = 12'haab;
             if (bc_body) rgb = (y1 <= 10'd60) ? 12'h556 : (y1 == 10'd70) ? 12'h223 : 12'h334;
             if (jcheck)  rgb = C_RED;
+            if (wk_shadow) rgb = {1'b0, rgb[11:9], 1'b0, rgb[7:5], 1'b0, rgb[3:1]} + 12'h333;
             if (wk_ci != 3'd0) rgb = wk_rgb;
             if (in_stamp) rgb = stamp_bd ? C_RED : ((x1[0] ^ y1[0]) ? 12'hfdd : C_SHEET);
         end
