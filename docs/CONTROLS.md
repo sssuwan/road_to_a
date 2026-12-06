@@ -24,11 +24,11 @@
 - **Backup Physical Controls**: `SW[1:0]` selects tray slot (`00=slot0, 01=slot1, 10=slot2, 11=none`, synced live when flipped), `BTNU/D/L/R` moves cursor, `BTNC` places / submits / confirms, `SW[3:0]` sets 4-bit quiz answer (XOR-combined with clicked visual switches).
 
 ## Outputs
-- VGA 640x480@60 (branch `feature/exam-theme`: exam-paper look, same layout): Deep navy Block Blast arcade UI with 3D beveled tiles, floating full-size dragged block + crisp arrow cursor, centered tray shapes, pixel-art Professor/Bomb/Trophy/Ice/Blast sprites, journey progress bar, move/ice/rotation bars, visual quiz switches + submit button, and Professor WIN screen.
+- VGA 640x480@60 (branch `feature/exam-theme`: exam-paper look on a blue-grey desk, same layout; the bomb is drawn as a "POP QUIZ" alarm clock; the START cover shows the best score since power-on): Deep navy Block Blast arcade UI with 3D beveled tiles, floating full-size dragged block + crisp arrow cursor, centered tray shapes, pixel-art Professor/Bomb/Trophy/Ice/Blast sprites, journey progress bar, move/ice/rotation bars, visual quiz switches + submit button, and Professor WIN screen.
 - 7-seg (active low, AN[7] leftmost -> AN[0] rightmost): digits 7-6 move timer (`--` in F), digit 5 grade letter (F,d,C,b,A), digit 4 bomb countdown (blank if inactive), digits 3-0 score.
 - LED[4:0]: grade progress (F->A). LED[7:5]: unused tray slots. LED[12:8]: live button press indicators. LED[13]: ice on board. LED[14]: bomb active. LED[15]: on=GAME OVER, blinking=WIN.
 - RGB LED LD16 (`LED16_R`): blinks red when bomb has <= 2 moves left.
-- Audio jack (`AUD_PWM`, `AUD_SD`): short PWM sound effects for move, place, line clear, bomb defuse, explosion, quiz, promotion, win, and game over.
+- Audio jack (`AUD_PWM`, `AUD_SD`): short PWM sound effects for move, place, line clear, bomb defuse, explosion, quiz, promotion, win, and game over (branch `feature/exam-theme`: place = pencil scratch, grade up = school chime).
 
 ## Rules
 1. Click screen (or press BTNC) on START to play. Drag 1 of 3 blocks from the tray onto the 8x8 board (+1/cell). Full rows/cols (without ice) clear for `+10*n^2`. Reach 2000 points to WIN.

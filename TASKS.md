@@ -30,5 +30,12 @@ FLASH-FIRST order. Status: [ ] todo, [~] in progress/blocked, [x] done+PASS.
 - [x] `renderer` restyle: desk + paper panels, sticky-note blocks, graph-paper board, index-card tray, cover-sheet START, pop-quiz QUIZ, report-card GAME OVER, certificate WIN, memo info cards, paper cutscene card (`tb_renderer.v` PASS with new colors)
 - [x] Line-clear score slip (`+NN WORD`) + move bar red blink at <= 5 s
 - [x] `gen_assets.py`: REPORT CARD / CHEAT SHEET titles, teacher comments on GAME OVER / WIN (sprite_rom.mem unchanged)
-- [ ] Vivado 2-phase build: check WNS >= 0, LUTs, 0 latches; look at the colors on the real VGA monitor
+- [x] Modern desk colors (blue-grey dotted desk mat, white paper) + desk props: pencil, ruler, eraser, paper / binder clips, washi tape, red check marks, PASSED stamp, pencil move timer, melting ice cube
+- [x] Student walks along the F > D > C > B > A road (replaces "YOU"), Goose hops on line clears, PPeem shakes when the bomb or move timer is about to run out, 4 star stickers on the REPORT CARD, GAME OVER teacher comment by final grade
+- [x] Newly placed notes pop in and bounce; GAME OVER grading animation (lines written in, red circle drawn, GRADED stamp); START cover slides up, QUIZ sheet slides in / out
+- [x] Best score since power-on on the START cover, NEW / RECORD! stamp on GAME OVER, "* NEW RECORD! *" on WIN
+- [x] `audio_sfx`: school chime on grade up (`sfx_bell` from top.v), pencil scratch on place (`tb_audio_sfx` extended, PASS)
+- [x] Bomb sprite -> "POP QUIZ" alarm clock (shakes at <= 2), alarm clocks on the QUIZ screen, CHEAT SHEET "ALARM BOMB / 0 = POP QUIZ!"
+- [x] Verilator simulator run through START -> PLAY -> info card -> auto play -> quiz -> STUCK -> GAME OVER grading -> START with BEST (`shots_all.txt`, `shots_over.txt` in the simulator folder)
+- [ ] Vivado 2-phase build: check WNS >= 0, LUTs, 0 latches, BRAM count; look at the colors on the real VGA monitor; listen to the new sounds
 

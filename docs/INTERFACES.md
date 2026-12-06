@@ -114,7 +114,7 @@ Board cell index = `row*8 + col` (row0 top). Vector bit `i` = cell i.
 - digits: 7-6 move timer (`--` if !move_en), 5 grade letter (F,d,C,b,A), 4 bomb count (blank if inactive), 3-0 score
 
 ## audio_sfx
-- in: `clk`, `rst_n`, `mute`, `sfx_move`, `sfx_place`, `sfx_clear`, `sfx_defuse`, `sfx_explode`, `sfx_quiz_ok`, `sfx_quiz_bad`, `sfx_promote`, `sfx_win`, `sfx_gameover`
+- in: `clk`, `rst_n`, `mute`, `sfx_move`, `sfx_place`, `sfx_clear`, `sfx_defuse`, `sfx_explode`, `sfx_quiz_ok`, `sfx_quiz_bad`, `sfx_promote`, `sfx_win`, `sfx_gameover`, `sfx_bell` (school chime; top.v pulses it when `grade` rises outside START)
 - out: `aud_pwm`, `aud_sd`
 
 ## game_ctrl #(CLEAR_FX_CYCLES=16, CUTSCENE_CYCLES=24) (main FSM — only writer of game state)

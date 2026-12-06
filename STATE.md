@@ -1,8 +1,15 @@
 # STATE.md
 
-> Branch `feature/exam-theme` (2026-12-06, on top of `feature/helpers-autoplay`): new "exam paper / report card" look (renderer.v + ui_text_rom only, no gameplay or hit-box change), line-clear score slip, move-timer bar blinks red at <= 5 s.
-> Verified this session: Icarus 26/26 tb PASS, Verilator simulator + Icarus frame dumps reviewed for every screen.
-> NOT VERIFIED: Vivado timing/LUTs for the new renderer and the real monitor colors.
+> Branch `feature/exam-theme` (2026-12-06, on top of `feature/helpers-autoplay`), 10 commits, one per feature (later ones build on earlier ones, so revert newest-first):
+>   115beab exam-paper theme, 383cf52 modern blue-grey desk + desk props, 2c6e79f student walker / mascot reactions / star stickers / teacher comments,
+>   43467d3 note slap / GAME OVER grading animation / page slides, 1efa0d4 best score + NEW RECORD!, f2aa04b school chime + pencil scratch (audio_sfx, top.v),
+>   4cb481b bomb drawn as a "POP QUIZ" alarm clock (sprite_rom + CHEAT SHEET text), 5459c99 grading animation shortened to 1.4 s,
+>   59ec6f6 slide values registered once per line + simpler note slap (keeps the new logic off the pixel path), then this docs commit.
+>   No game rule, hit box or state machine change.
+> Verified this session: Icarus 26/26 tb PASS after every commit, Icarus frame dumps of every new effect, Verilator simulator screenshots.
+> Yosys estimate, renderer only (vs 383cf52): generic LUT6 depth 33 -> 33 levels, ~8.5k -> ~9.8k LUTs, 69 -> 341 FFs; synth_xilinx: 12 RAMB18 (unchanged), 1 DSP48 (walker multiply, registered).
+> NOT VERIFIED: Vivado timing/LUTs (renderer grew; new registers for the walker, slides, slap, grading, best score), the real monitor colors, the new sounds on a speaker.
+> NEXT STEP: Vivado 2-phase build, check WNS >= 0 / 0 latches / BRAM count, flash, look at the monitor and listen to the place / grade-up sounds.
 
 > Branch `feature/helpers-autoplay` (2026-12-06): SHUFFLE/HAMMER helpers, S_STUCK prompt, grade info cards, Ice 2, SW7 auto play.
 > Verified this session: Icarus 26/26 tb PASS (24 old + `tb_helpers`, `tb_ice2`), Verilator simulator screenshots.
