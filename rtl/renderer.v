@@ -977,9 +977,9 @@ module renderer (
                 if (cr1 == 5'd13 && cc1 == 7'd46) dyn_ch = gletter(final_grade);
                 if (cr1 == 5'd17 && cc1 >= 7'd30 && cc1 <= 7'd49) dyn_ch = str20(over_note, cc1 - 7'd30);
                 if (cr1 == 5'd14 && cc1 >= 7'd51 && cc1 <= 7'd58)
-                    dyn_ch = (over_t < 8'd116) ? 8'h20 : str8(new_rec ? W_NEW : W_GRADED, cc1[2:0] - 3'd3);
+                    dyn_ch = (over_t < 8'd78) ? 8'h20 : str8(new_rec ? W_NEW : W_GRADED, cc1[2:0] - 3'd3);
                 if (cr1 == 5'd15 && cc1 >= 7'd51 && cc1 <= 7'd58 && new_rec)
-                    dyn_ch = (over_t < 8'd116) ? 8'h20 : str8(W_RECORD, cc1[2:0] - 3'd3);
+                    dyn_ch = (over_t < 8'd78) ? 8'h20 : str8(W_RECORD, cc1[2:0] - 3'd3);
                 if (cr1 == 5'd15) begin
                     if (cc1 == 7'd44) dyn_ch = adig(sth);
                     if (cc1 == 7'd45) dyn_ch = adig(shu);
@@ -1756,15 +1756,17 @@ module renderer (
         else if (screen != 5'd14) over_t <= 8'd0;
         else if (frame_tk && over_t != 8'hff) over_t <= over_t + 8'd1;
     end
-    wire [7:0] ov_t13 = (over_t > 8'd12) ? (over_t - 8'd12) : 8'd0;
-    wire [7:0] ov_t15 = (over_t > 8'd46) ? (over_t - 8'd46) : 8'd0;
-    wire [7:0] ov_t17 = (over_t > 8'd78) ? (over_t - 8'd78) : 8'd0;
+    // timing (frames): row 13 from 6, circle 24..46, row 15 from 30, row 17 from 50,
+    //                  stamp 72..77 (lands at 78), row 19 at 84 -> done in about 1.4 s
+    wire [7:0] ov_t13 = (over_t > 8'd6)  ? (over_t - 8'd6)  : 8'd0;
+    wire [7:0] ov_t15 = (over_t > 8'd30) ? (over_t - 8'd30) : 8'd0;
+    wire [7:0] ov_t17 = (over_t > 8'd50) ? (over_t - 8'd50) : 8'd0;
     wire [6:0] ov_col = (cc1 >= 7'd29) ? (cc1 - 7'd29) : 7'd0;
     wire over_hide = (scr1 == 3'd3) &&
-                     (((cr1 == 5'd13) && ({1'b0, ov_col} >= {1'b0, ov_t13[7:1]})) ||
-                      ((cr1 == 5'd15) && ({1'b0, ov_col} >= {1'b0, ov_t15[7:1]})) ||
-                      ((cr1 == 5'd17) && ({1'b0, ov_col} >= {1'b0, ov_t17[7:1]})) ||
-                      ((cr1 == 5'd19) && (over_t < 8'd124)));
+                     (((cr1 == 5'd13) && ({1'b0, ov_col} >= ov_t13)) ||
+                      ((cr1 == 5'd15) && ({1'b0, ov_col} >= ov_t15)) ||
+                      ((cr1 == 5'd17) && ({1'b0, ov_col} >= ov_t17)) ||
+                      ((cr1 == 5'd19) && (over_t < 8'd84)));
     // red-pen circle drawn clockwise from 12 o'clock (pseudo angle 0..127)
     wire rg_r = (x1 >= ring_cx);
     wire rg_b = (y1 >= ring_cy);
@@ -1773,12 +1775,12 @@ module renderer (
     wire [1:0] rg_q  = (rg_r && !rg_b) ? 2'd0 : (rg_r && rg_b) ? 2'd1 : (!rg_r && rg_b) ? 2'd2 : 2'd3;
     wire [5:0] rg_t  = rg_q[0] ? (rg_ay[5:0] + 6'd12 - rg_ax[5:0]) : (rg_ax[5:0] + 6'd12 - rg_ay[5:0]);
     wire [6:0] rg_ang = {rg_q, rg_t[4:0]};
-    wire [9:0] rg_p  = (over_t > 8'd40) ? ({2'd0, over_t - 8'd40} << 2) : 10'd0;
+    wire [9:0] rg_p  = (over_t >= 8'd46) ? 10'd200 : (over_t > 8'd24) ? ({2'd0, over_t - 8'd24} * 10'd6) : 10'd0;
     wire ring_shown  = (scr1 != 3'd3) || ({3'd0, rg_ang} < rg_p);
-    // GRADED stamp (x 400..479, y 220..243); it lands at frame 116, bigger and paler just before
-    wire [9:0] gs_k  = (over_t >= 8'd110 && over_t < 8'd116) ? ({2'd0, 8'd116 - over_t} << 1) : 10'd0;
-    wire gs_on       = (scr1 == 3'd3) && (over_t >= 8'd110);
-    wire gs_landed   = (over_t >= 8'd116);
+    // GRADED stamp (x 400..479, y 220..243); it lands at frame 78, bigger and paler just before
+    wire [9:0] gs_k  = (over_t >= 8'd72 && over_t < 8'd78) ? ({2'd0, 8'd78 - over_t} << 1) : 10'd0;
+    wire gs_on       = (scr1 == 3'd3) && (over_t >= 8'd72);
+    wire gs_landed   = (over_t >= 8'd78);
     // a new best score turns it into a two-line NEW / RECORD! stamp (x 396..475, y 220..259)
     wire [9:0] gs_x0 = new_rec ? 10'd396 : 10'd400;
     wire [9:0] gs_x1 = new_rec ? 10'd475 : 10'd479;
