@@ -139,12 +139,16 @@ module renderer (
     wire in_trophy_win0 = (scr_grp_w == 3'd4) && (x >= 10'd452 && x < 10'd500 && y >= 10'd204 && y < 10'd252);
 
     // Idle corner mascots on PLAY (bottom-left Goose 64x64, bottom-right PPeem 64x64)
-    wire [9:0] y_cg0 = 10'd380 + (anim_cnt[5] ? 10'd2 : 10'd0);
+    //   Goose hops for joy during a line clear; PPeem shakes when the bomb or the move timer is about to run out
+    wire [3:0] goose_hop0 = (screen != 5'd17) ? 4'd0 : fx_phase[4] ? (4'd15 - fx_phase[3:0]) : fx_phase[3:0];
+    wire ppeem_shake0 = (bomb_active && bomb_count <= 4'd2) || ((grade >= 3'd1) && (move_time <= 6'd5));
+    wire [9:0] y_cg0 = 10'd380 + (anim_cnt[5] ? 10'd2 : 10'd0) - {6'd0, goose_hop0};
     wire [9:0] y_cp0 = 10'd380 + (anim_cnt[5] ? 10'd0 : 10'd2);
+    wire [9:0] x_cp0 = !ppeem_shake0 ? 10'd532 : anim_cnt[1] ? 10'd534 : 10'd530;
     wire in_corner_goose0 = (scr_grp_w == 3'd0) && !(is_cut0 && cut_mode == 2'd1) && !no_spr0 &&
                             (x >= 10'd40 && x < 10'd104 && y >= y_cg0 && y < y_cg0 + 10'd64);
     wire in_corner_ppeem0 = (scr_grp_w == 3'd0) && !(is_cut0 && cut_mode == 2'd2) && !no_spr0 &&
-                            (x >= 10'd532 && x < 10'd596 && y >= y_cp0 && y < y_cp0 + 10'd64);
+                            (x >= x_cp0 && x < x_cp0 + 10'd64 && y >= y_cp0 && y < y_cp0 + 10'd64);
 
     // Center Cutscene hero & weapon sprites
     wire [2:0] cut_slide0 = (fx_phase < 5'd8) ? fx_phase[2:0] : 3'd7;
@@ -178,7 +182,7 @@ module renderer (
     wire [9:0] sx_tw = (x - 10'd452) >> 1, sy_tw = (y - 10'd204) >> 1;
     wire [4:0] bx_bb = cx0 - 5'd4, by_bb = cy0 - 5'd4;
     wire [9:0] sx_cg = x - 10'd40,  sy_cg = y - y_cg0;
-    wire [9:0] sx_cp = x - 10'd532, sy_cp = y - y_cp0;
+    wire [9:0] sx_cp = x - x_cp0,   sy_cp = y - y_cp0;
     wire [9:0] sx_mg = x - cgoose_x0, sy_mg = y - cgoose_y0;
     wire [9:0] sx_mp = x - cppeem_x0, sy_mp = y - cppeem_y0;
     wire [9:0] sx_mc = x - cclub_x0,  sy_mc = y - cclub_y0;
@@ -561,6 +565,14 @@ module renderer (
     function [7:0] str20; input [8*20-1:0] str; input [4:0] i;
         begin str20 = str[8*(19 - i) +: 8]; end
     endfunction
+    // teacher's comment on the GAME OVER report card, by final grade (centred on cc 30..49)
+    localparam [8*20-1:0] NOTE_F = "SEE ME AFTER CLASS! ";
+    localparam [8*20-1:0] NOTE_D = "NEEDS MORE PRACTICE ";
+    localparam [8*20-1:0] NOTE_C = "    GOOD EFFORT!    ";
+    localparam [8*20-1:0] NOTE_B = "     WELL DONE!     ";
+    localparam [8*20-1:0] NOTE_A = "   ALMOST THERE!    ";
+    wire [8*20-1:0] over_note = (final_grade == 3'd1) ? NOTE_D : (final_grade == 3'd2) ? NOTE_C :
+                                (final_grade == 3'd3) ? NOTE_B : (final_grade == 3'd4) ? NOTE_A : NOTE_F;
     wire rot_warn = (scr1 == 3'd0) && (grade == 3'd4) && (rot_time <= 6'd3) && (rot_time != 6'd0);
 
     function [7:0] ahex; input [3:0] d;
@@ -677,24 +689,6 @@ module renderer (
                             endcase
                         end
                     end
-                end
-                // "YOU" under current grade box (boxes at cc=43,48,53,58,63)
-                if (cr1 == 5'd2) begin
-                    if (grade == 3'd0 && cc1 == 7'd42) dyn_ch = 8'h59;
-                    if (grade == 3'd0 && cc1 == 7'd43) dyn_ch = 8'h4F;
-                    if (grade == 3'd0 && cc1 == 7'd44) dyn_ch = 8'h55;
-                    if (grade == 3'd1 && cc1 == 7'd47) dyn_ch = 8'h59;
-                    if (grade == 3'd1 && cc1 == 7'd48) dyn_ch = 8'h4F;
-                    if (grade == 3'd1 && cc1 == 7'd49) dyn_ch = 8'h55;
-                    if (grade == 3'd2 && cc1 == 7'd52) dyn_ch = 8'h59;
-                    if (grade == 3'd2 && cc1 == 7'd53) dyn_ch = 8'h4F;
-                    if (grade == 3'd2 && cc1 == 7'd54) dyn_ch = 8'h55;
-                    if (grade == 3'd3 && cc1 == 7'd57) dyn_ch = 8'h59;
-                    if (grade == 3'd3 && cc1 == 7'd58) dyn_ch = 8'h4F;
-                    if (grade == 3'd3 && cc1 == 7'd59) dyn_ch = 8'h55;
-                    if (grade == 3'd4 && cc1 == 7'd62) dyn_ch = 8'h59;
-                    if (grade == 3'd4 && cc1 == 7'd63) dyn_ch = 8'h4F;
-                    if (grade == 3'd4 && cc1 == 7'd64) dyn_ch = 8'h55;
                 end
                 // Status values
                 if (cr1 == 5'd5 && cc1 == 7'd10) dyn_ch = gletter(grade);
@@ -884,6 +878,7 @@ module renderer (
             end
             3'd3: begin // GAME OVER
                 if (cr1 == 5'd13 && cc1 == 7'd46) dyn_ch = gletter(final_grade);
+                if (cr1 == 5'd17 && cc1 >= 7'd30 && cc1 <= 7'd49) dyn_ch = str20(over_note, cc1 - 7'd30);
                 if (cr1 == 5'd15) begin
                     if (cc1 == 7'd44) dyn_ch = adig(sth);
                     if (cc1 == 7'd45) dyn_ch = adig(shu);
@@ -1460,6 +1455,31 @@ module renderer (
         end
     endfunction
 
+    // 9x12 student walking along the grade road (colour index per pixel, 0 = transparent)
+    function [2:0] stu_px;
+        input [3:0] lx, ly;
+        input stride;
+        reg [26:0] r;
+        begin
+            case (ly)
+                4'd0:  r = 27'o000111100; // ...1111..
+                4'd1:  r = 27'o001111110; // ..111111.
+                4'd2:  r = 27'o001122272; // ..1122272
+                4'd3:  r = 27'o001222220; // ..122222.
+                4'd4:  r = 27'o000222200; // ...2222..
+                4'd5:  r = 27'o066333332; // .66333332
+                4'd6:  r = 27'o066333330; // .6633333.
+                4'd7:  r = 27'o066333330; // .6633333.
+                4'd8:  r = 27'o000444400; // ...4444..
+                4'd9: r = stride ? 27'o000200200 : 27'o000200200; // ...2..2.. / ...2..2..
+                4'd10: r = stride ? 27'o002000020 : 27'o000200200; // ..2....2. / ...2..2..
+                4'd11: r = stride ? 27'o055000055 : 27'o005500550; // .55....55 / ..55..55.
+                default: r = 27'd0;
+            endcase
+            stu_px = (lx <= 4'd8) ? r[3*(4'd8 - lx) +: 3] : 3'd0;
+        end
+    endfunction
+
     // move timer = pencil that gets shorter (6 px per second), grey when the timer is off
     wire [9:0] tp_len  = (grade >= 3'd1) ? (10'd18 + {4'd0, move_time} * 10'd6) : 10'd138;
     wire in_tp_box     = (scr1 == 3'd0) && (x1 >= 10'd24 && x1 < 10'd164 && y1 >= 10'd162 && y1 <= 10'd170);
@@ -1540,6 +1560,64 @@ module renderer (
         ((x1 >= 10'd424 && x1 < 10'd446 && y1 >= 10'd196 && y1 < 10'd218) && star11(st2x[4:1], st2y[4:1])) ||
         ((fx_lines >= 5'd3) && (x1 >= 10'd424 && x1 < 10'd446 && y1 >= 10'd148 && y1 < 10'd170) && star11(st3x[4:1], st3y[4:1])));
 
+    // ---------------- Student walking along the grade road (header strip) ----------------
+    // Target x = box centre of the current grade + progress towards the next grade (0..39 px),
+    // computed in a 3-stage pipeline; the student then walks 1 px every 2 frames to the target.
+    //   F 0..150, D 150..400, C 400..750, B 750..1200, A 1200..2000 (k = 40 * 1024 / span)
+    wire [13:0] wk_lo   = (grade == 3'd0) ? 14'd0   : (grade == 3'd1) ? 14'd150 :
+                          (grade == 3'd2) ? 14'd400 : (grade == 3'd3) ? 14'd750 : 14'd1200;
+    wire [9:0]  wk_span = (grade == 3'd0) ? 10'd150 : (grade == 3'd1) ? 10'd250 :
+                          (grade == 3'd2) ? 10'd350 : (grade == 3'd3) ? 10'd450 : 10'd800;
+    wire [8:0]  wk_kw   = (grade == 3'd0) ? 9'd273  : (grade == 3'd1) ? 9'd164 :
+                          (grade == 3'd2) ? 9'd117  : (grade == 3'd3) ? 9'd91  : 9'd51;
+    wire [13:0] wk_raw  = (score > wk_lo) ? (score - wk_lo) : 14'd0;
+    reg  [9:0]  wk_diff, wk_base_a, wk_base_b, wk_tgt, wk_x;
+    reg  [8:0]  wk_k;
+    reg  [18:0] wk_prod;
+    reg         wk_div;
+    wire wk_frame = (x == 10'd0) && (y == 10'd480);           // once per frame, in vertical blank
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            wk_diff <= 10'd0; wk_k <= 9'd0; wk_base_a <= 10'd344; wk_base_b <= 10'd344;
+            wk_prod <= 19'd0; wk_tgt <= 10'd344; wk_x <= 10'd344; wk_div <= 1'b0;
+        end else begin
+            wk_diff   <= (wk_raw > {4'd0, wk_span}) ? wk_span : wk_raw[9:0];
+            wk_k      <= wk_kw;
+            wk_base_a <= 10'd344 + ({7'd0, grade} * 10'd40);
+            wk_prod   <= wk_diff * wk_k;
+            wk_base_b <= wk_base_a;
+            wk_tgt    <= wk_base_b + {1'b0, wk_prod[18:10]};
+            if (screen == 5'd13) begin
+                wk_x <= wk_tgt;                                  // new game: start at the F box
+            end else if (wk_frame) begin
+                wk_div <= ~wk_div;
+                if (wk_div) begin
+                    if (wk_x < wk_tgt)      wk_x <= wk_x + 10'd1;
+                    else if (wk_x > wk_tgt) wk_x <= wk_x - 10'd1;
+                end
+            end
+        end
+    end
+    wire wk_moving = (wk_x != wk_tgt);
+    wire wk_left   = (wk_tgt < wk_x);
+    wire [9:0] wk_dx = x1 - wk_x;
+    wire in_wk_box = (scr1 == 3'd0) && (x1 >= wk_x) && (wk_dx < 10'd9) && (y1 >= 10'd34) && (y1 <= 10'd45);
+    wire [3:0] wk_lx = wk_left ? (4'd8 - wk_dx[3:0]) : wk_dx[3:0];
+    wire [3:0] wk_ly = y1[3:0] - 4'd2;                         // 34 -> 0
+    wire [2:0] wk_ci = in_wk_box ? stu_px(wk_lx, wk_ly, wk_moving && wk_x[2]) : 3'd0;
+    wire [11:0] wk_rgb = (wk_ci == 3'd1) ? 12'h432 : (wk_ci == 3'd2) ? 12'hfc9 :
+                         (wk_ci == 3'd3) ? 12'h39d : (wk_ci == 3'd4) ? 12'h236 :
+                         (wk_ci == 3'd5) ? 12'h222 : (wk_ci == 3'd6) ? 12'hd23 : 12'h222;
+
+    // ---------------- Gold star stickers on the REPORT CARD (one per grade passed) ----------------
+    wire [1:0] sk_i  = (x1 < 10'd108) ? 2'd0 : (x1 < 10'd120) ? 2'd1 : (x1 < 10'd132) ? 2'd2 : 2'd3;
+    wire [9:0] sk_x0 = (sk_i == 2'd0) ? 10'd96 : (sk_i == 2'd1) ? 10'd108 : (sk_i == 2'd2) ? 10'd120 : 10'd132;
+    wire [9:0] sk_lx = x1 - sk_x0;
+    wire [9:0] sk_ly = y1 - 10'd83;
+    wire sticker_on  = (scr1 == 3'd0) && (x1 >= 10'd96 && x1 < 10'd143 && y1 >= 10'd83 && y1 <= 10'd93) &&
+                       star11(sk_lx[3:0], sk_ly[3:0]);
+    wire sticker_got = ({1'b0, sk_i} < grade);
+
     // START cover sheet: score box (top right) and NAME / ID lines
     wire cover_box   = (scr1 == 3'd1) && in_rbox_edge(x1, y1, 10'd456, 10'd58, 10'd543, 10'd110, 4'd2, 3'd2);
     wire cover_lines = (scr1 == 3'd1) && (y1 == 10'd429) &&
@@ -1605,6 +1683,7 @@ module renderer (
                 else if (ruled1)        rgb = C_RULE;
                 else                    rgb = C_SHEET;
             end
+            if (sticker_on) rgb = sticker_got ? ((sk_lx[3:0] + sk_ly[3:0] == 4'd5) ? 12'hffc : 12'hfb1) : 12'hdde;
             // move timer pencil, melting ice cube
             if (in_tp_box && tp_px[12]) rgb = tp_px[11:0];
             if (ic_puddle) rgb = 12'hbdf;
@@ -1774,6 +1853,7 @@ module renderer (
             if (bc_hdl)  rgb = 12'haab;
             if (bc_body) rgb = (y1 <= 10'd60) ? 12'h556 : (y1 == 10'd70) ? 12'h223 : 12'h334;
             if (jcheck)  rgb = C_RED;
+            if (wk_ci != 3'd0) rgb = wk_rgb;
             if (in_stamp) rgb = stamp_bd ? C_RED : ((x1[0] ^ y1[0]) ? 12'hfdd : C_SHEET);
         end
 
@@ -1910,8 +1990,7 @@ module renderer (
                 rgb = (shuf_cnt != 2'd0) ? C_INK : C_PENCIL;
             else if (scr1 == 3'd0 && cr1 == 5'd18 && cc1 >= 7'd12 && cc1 <= 7'd20)
                 rgb = (ham_cnt != 2'd0) ? C_INK : C_PENCIL;
-            else if (scr1 == 3'd0 && ((cr1 == 5'd1 && cc1 == jcur_cc) ||
-                     (cr1 == 5'd2 && cc1 + 7'd1 >= jcur_cc && cc1 <= jcur_cc + 7'd1)))
+            else if (scr1 == 3'd0 && cr1 == 5'd1 && cc1 == jcur_cc)
                 rgb = C_RED_T;
             else if (scr1 == 3'd0 && cr1 == 5'd28 && tray_txt)
                 rgb = (txt_ch == 8'h2A) ? C_RED_T : slot_used[slot1] ? C_PENCIL : C_INK;
