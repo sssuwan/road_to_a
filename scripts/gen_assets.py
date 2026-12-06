@@ -905,8 +905,8 @@ def gen_ui_text_rom():
     put(0, 4, 60, "CHEAT SHEET")
     put(0, 5, 63, "ICE CELL")
     put(0, 6, 63, "BLOCKS CLEAR")
-    put(0, 8, 63, "BOMB CELL")
-    put(0, 9, 63, "0 = EXPLODE")
+    put(0, 8, 63, "ALARM BOMB")
+    put(0, 9, 63, "0 = POP QUIZ!")
     put(0, 11, 63, "GREEN GHOST")
     put(0, 12, 63, "BLOCK FITS")
     put(0, 14, 63, "RED GHOST")
@@ -1141,32 +1141,33 @@ PROF_24 = [
     "........................",
 ]
 
-# Sprite 2: Bomb 24x24 (glossy round bomb + golden fuse spark; center dark for digit overlay!)
+# Sprite 2: "POP QUIZ" alarm clock 24x24 (was a bomb). Red rim, two bells, white face:
+# the renderer draws the countdown digit in ink on the face (sprite x 8..15, y 7..22).
 BOMB_24 = [
     "........................",
-    ".................G.W....",
-    "...............G.O.G....",
-    "..............O.W.G.....",
-    ".............KKO........",
-    "............KSSK........",
-    ".........KKKKKKK........",
-    ".......KKSSSSSSSKK......",
-    "......KSSWWNNNNNNNK.....",
-    ".....KSWWNNNNNNNNNNK....",
-    "....KSWNNNNNNNNNNNNNK...",
-    "....KNNNNNNNNNNNNNNNK...",
-    "...KNNNNNNNNNNNNNNNNNK..",
-    "...KNNNNNNNNNNNNNNNNNK..",
-    "...KNNNNNNNNNNNNNNNNNK..",
-    "...KNNNNNNNNNNNNNNNNNK..",
-    "....KNNNNNNNNNNNNNNNK...",
-    "....KNNNNNNNNNNNNNNNK...",
-    ".....KNNNNNNNNNNNNNK....",
-    "......KNNNNNNNNNNNK.....",
-    ".......KKNNNNNNNKK......",
-    ".........KKKKKKK........",
-    "........................",
-    "........................",
+    "..........KKKK..........",
+    "...KKKK....KK....KKKK...",
+    "..KWLLLK...KK...KWLLLK..",
+    "..KLLLLKKKKKKKKKKLLLLK..",
+    "..KLLLKKRRRRRRRRKKLLLK..",
+    "..KLLKKORRKKKKRRRKKLLK..",
+    "...KKRORKKWSSWKKRRRKK...",
+    "...KKOKKWWWWWWWWKKRKK...",
+    "...KRRKWWWWWWWWWWKRRK...",
+    "..KROKWWWWWWWWWWWWKRRK..",
+    "..KRRKWWWWWWWWWWWWKRrK..",
+    "..KRKWWWWWWWWWWWWWWKrK..",
+    "..KRKWSWWWWWWWWWWSWKrK..",
+    "..KRKWSWWWWWWWWWWSWKrK..",
+    "..KRKWWWWWWWWWWWWWWKrK..",
+    "..KRRKWWWWWWWWWWWWKrrK..",
+    "..KRRKWWWWWWWWWWWWKrrK..",
+    "...KRRKWWWWWWWWWWKrrK...",
+    "...KKRKKWWWWWWWWKKrKK...",
+    "....KRRRKKWSSWKKrrrK....",
+    ".....KKRRRKKKKrrrKK.....",
+    "....K.KKRrrrrrrrKK.K....",
+    "...KK...KKKKKKKK...KK...",
 ]
 
 # Sprite 3: Trophy 24x24 (for Score header & WIN)

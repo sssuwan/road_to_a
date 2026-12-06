@@ -185,14 +185,19 @@ module renderer (
     wire [4:0] cx0 = x[4:0];
     wire [4:0] cy0 = ye[4:0];
     wire in_pop0   = (scr_e == 5'd17) && (x >= 10'd204 && x <= 10'd438 && ye >= 10'd166 && ye <= 10'd212);
+    // "POP QUIZ" alarm clock: shakes left/right when it has 2 moves or less
+    wire bb_ring0  = bomb_active && (bomb_count <= 4'd2);
+    wire [4:0] bb_org0 = !bb_ring0 ? 5'd4 : anim_cnt[1] ? 5'd6 : 5'd2;
     wire in_bbomb0 = (scr_grp_w == 3'd0) && !in_cut_card0 && !no_spr0 && !in_pop0 && in_board0 && bomb_active && (cell_id0 == bomb_pos) &&
-                     (cx0 >= 5'd4 && cx0 < 5'd28 && cy0 >= 5'd4 && cy0 < 5'd28);
+                     (cx0 >= bb_org0 && cx0 < bb_org0 + 5'd24 && cy0 >= 5'd4 && cy0 < 5'd28);
 
     wire in_trophy_top0 = (scr_grp_w == 3'd0) && (x >= 10'd16 && x < 10'd40 && ye >= 10'd14 && ye < 10'd38);
     wire in_prof_top0   = (scr_grp_w == 3'd0) && (x >= 10'd546 && x < 10'd570 && ye >= 10'd14 && ye < 10'd38);
     wire in_leg_bomb0   = (scr_grp_w == 3'd0) && !in_cut_card0 && !no_spr0 && (x >= 10'd472 && x < 10'd496 && ye >= 10'd128 && ye < 10'd152);
+    wire [9:0] qb_xl0 = anim_cnt[1] ? 10'd121 : 10'd119;
+    wire [9:0] qb_xr0 = anim_cnt[1] ? 10'd495 : 10'd497;
     wire in_blast_quiz0 = (scr_grp_w == 3'd2) && (ye >= 10'd94 && ye < 10'd118) &&
-                          ((x >= 10'd120 && x < 10'd144) || (x >= 10'd496 && x < 10'd520));
+                          ((x >= qb_xl0 && x < qb_xl0 + 10'd24) || (x >= qb_xr0 && x < qb_xr0 + 10'd24));
     wire in_prof_win0   = (scr_grp_w == 3'd4) && (x >= 10'd132 && x < 10'd196 && ye >= 10'd196 && ye < 10'd260);
     wire in_trophy_win0 = (scr_grp_w == 3'd4) && (x >= 10'd452 && x < 10'd500 && ye >= 10'd204 && ye < 10'd252);
 
@@ -235,10 +240,10 @@ module renderer (
     wire [9:0] sx_tt = x - 10'd16,  sy_tt = ye - 10'd14;
     wire [9:0] sx_pt = x - 10'd546, sy_pt = ye - 10'd14;
     wire [9:0] sx_lb = x - 10'd472, sy_lb = ye - 10'd128;
-    wire [9:0] sx_bq = (x < 10'd320) ? (x - 10'd120) : (x - 10'd496), sy_bq = ye - 10'd94;
+    wire [9:0] sx_bq = (x < 10'd320) ? (x - qb_xl0) : (x - qb_xr0), sy_bq = ye - 10'd94;
     wire [9:0] sx_pw = (x - 10'd132) >> 1, sy_pw = (ye - 10'd196) >> 1;
     wire [9:0] sx_tw = (x - 10'd452) >> 1, sy_tw = (ye - 10'd204) >> 1;
-    wire [4:0] bx_bb = cx0 - 5'd4, by_bb = cy0 - 5'd4;
+    wire [4:0] bx_bb = cx0 - bb_org0, by_bb = cy0 - 5'd4;
     wire [9:0] sx_cg = x - 10'd40,  sy_cg = ye - y_cg0;
     wire [9:0] sx_cp = x - x_cp0,   sy_cp = ye - y_cp0;
     wire [9:0] sx_mg = x - cgoose_x0, sy_mg = ye - cgoose_y0;
@@ -279,7 +284,7 @@ module renderer (
             spr_addr0 = 14'h0640 + (sy_lb[4:0] * 14'd24) + {9'd0, sx_lb[4:0]};
         end else if (in_blast_quiz0) begin
             spr_active0 = 1'b1;
-            spr_addr0 = 14'h0BC0 + (sy_bq[4:0] * 14'd24) + {9'd0, sx_bq[4:0]};
+            spr_addr0 = 14'h0640 + (sy_bq[4:0] * 14'd24) + {9'd0, sx_bq[4:0]};   // alarm clock
         end else if (in_prof_win0) begin
             spr_active0 = 1'b1;
             spr_addr0 = 14'h0000 + ({9'd0, sy_pw[4:0]} << 5) + {9'd0, sx_pw[4:0]};
@@ -1181,10 +1186,12 @@ module renderer (
     wire bomb_cell1 = (scr1 == 3'd0) && inb1 && bomb_active && (cell_id1 == bomb_pos);
     wire [7:0] bdig_ch = {4'h3, bomb_count};
     wire [3:0] bdig_row = cy1 - 5'd11;
-    wire [2:0] bdig_col = cx1 - 5'd12;
+    wire [4:0] bd_org1  = !(bomb_count <= 4'd2) ? 5'd12 : anim_cnt[1] ? 5'd14 : 5'd10;
+    wire [4:0] bd_dx1   = cx1 - bd_org1;
+    wire [2:0] bdig_col = bd_dx1[2:0];
     wire [7:0] bdig_bits;
     font_rom u_bfont(.ch(bdig_ch), .row(bdig_row), .bits(bdig_bits));
-    wire bomb_dig_pix = bomb_cell1 && (cx1 >= 5'd12 && cx1 < 5'd20 && cy1 >= 5'd11 && cy1 < 5'd27) &&
+    wire bomb_dig_pix = bomb_cell1 && (cx1 >= bd_org1 && cx1 < bd_org1 + 5'd8 && cy1 >= 5'd11 && cy1 < 5'd27) &&
                         bdig_bits[3'd7 - bdig_col];
 
     // -----------------------------------------------------------------------
@@ -2126,7 +2133,7 @@ module renderer (
 
         // Bomb countdown digit on top of bomb sprite
         if (bomb_dig_pix && !in_cut_card1 && !in_info_card1 && !in_stuck_box1 && !in_pop_box)
-            rgb = (bomb_count <= 4'd2 && anim_cnt[4]) ? 12'hff4 : 12'hfff;
+            rgb = (bomb_count <= 4'd2 && anim_cnt[4]) ? C_RED : C_INK_D;
 
         // Text overlays: ink on paper, red pen for warnings and teacher comments
         if (text_pix && scr1 != 3'd5 && !over_hide) begin
