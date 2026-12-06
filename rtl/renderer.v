@@ -322,6 +322,23 @@ module renderer (
     reg [7:0] static_ch1;
     reg [4:0] spr_idx1;
     reg spr_active1;
+    // helper button strip in the REPORT CARD: geometry worked out one pixel early (see hb_zone)
+    wire [9:0] hb_x0 = x - 10'd2;
+    wire [9:0] hb_y0 = ye - 10'd5;
+    reg        hbz_g1, hbl_g1, hb_hi1, hb_cut1, hb_right1;
+    reg [6:0]  hb_cc;
+    reg [2:0]  hb_px;
+    reg [3:0]  hb_py;
+    always @(posedge clk) begin
+        hbz_g1    <= (x >= 10'd16) && (x <= 10'd172) && (ye >= 10'd288) && (ye <= 10'd312);
+        hbl_g1    <= (x >= 10'd16) && (x <= 10'd172) && (ye >= 10'd293) && (ye <= 10'd308);
+        hb_hi1    <= (x >= 10'd90);    // under the rules card (x >= 90)
+        hb_cut1   <= (x >= 10'd118);   // under the cutscene card mask (x >= 118)
+        hb_right1 <= (x >= 10'd94);    // HAMR button side
+        hb_cc     <= hb_x0[9:3];
+        hb_px     <= hb_x0[2:0];
+        hb_py     <= hb_y0[3:0];
+    end
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -666,11 +683,16 @@ module renderer (
     wire in_info_card1 = is_info1 && (x1 >= 10'd90 && x1 <= 10'd549 && y1 >= 10'd58 && y1 <= 10'd421);
     wire in_stuck_box1 = is_stuck1 && (x1 >= 10'd180 && x1 <= 10'd459 && y1 >= 10'd128 && y1 <= 10'd239);
     wire in_stuck_txt1 = is_stuck1 && (cr1 >= 5'd9 && cr1 <= 5'd13 && cc1 >= 7'd24 && cc1 <= 7'd55);
-    // helper buttons in the STATUS panel (hit boxes in game_ctrl.v)
-    wire in_hbtn_s = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd20, 10'd284, 10'd91, 10'd309, 4'd4);
-    wire in_hbtn_h = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd96, 10'd284, 10'd167, 10'd309, 4'd4);
-    wire hbtn_s_bd = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd20, 10'd284, 10'd91, 10'd309, 4'd4, 3'd2);
-    wire hbtn_h_bd = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd96, 10'd284, 10'd167, 10'd309, 4'd4, 3'd2);
+    // helper buttons in the STATUS panel (hit boxes in game_ctrl.v): 5 px of paper above and below,
+    // same margin left and right of the pair
+    wire in_hbtn_s = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd24, 10'd289, 10'd91, 10'd312, 4'd4);
+    wire in_hbtn_h = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd96, 10'd289, 10'd163, 10'd312, 4'd4);
+    wire hbtn_s_bd = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd24, 10'd289, 10'd91, 10'd312, 4'd4, 3'd2);
+    wire hbtn_h_bd = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd96, 10'd289, 10'd163, 10'd312, 4'd4, 3'd2);
+    // their labels sit off the 8x16 text grid (2 px right, 5 px down) so each one is centred in its button
+    wire hb_ok   = (scr1 == 3'd0) && !(is_info1 && hb_hi1) && !(is_cut1 && hb_cut1);
+    wire hb_zone = hb_ok && hbz_g1;    // the button strip (y 288..312): only the labels are drawn as text here
+    wire hb_lbl  = hb_ok && hbl_g1;    // the shifted text cell of the labels (y 293..308)
 
     // short fixed strings (index 0 = first character)
     localparam [8*20-1:0] STR_HAMMER = "HAMMER: PICK CELL   ";
@@ -1036,8 +1058,9 @@ module renderer (
     always @(*) begin
         txt_ch = dyn_ch;
         if (scr1 == 3'd0) begin
-            if (cr1 == 5'd18) begin
-                case (cc1)
+            if (hb_zone) begin
+                txt_ch = 8'h20;
+                if (hb_lbl) case (hb_cc)
                     7'd4:  txt_ch = 8'h53; 7'd5: txt_ch = 8'h48; 7'd6: txt_ch = 8'h55; 7'd7: txt_ch = 8'h46; // SHUF
                     7'd8:  txt_ch = 8'h3A; 7'd9: txt_ch = {6'd12, shuf_cnt};                                // :n
                     7'd13: txt_ch = 8'h48; 7'd14: txt_ch = 8'h41; 7'd15: txt_ch = 8'h4D; 7'd16: txt_ch = 8'h52; // HAMR
@@ -1056,8 +1079,8 @@ module renderer (
     end
 
     wire [7:0] fbits;
-    font_rom u_font(.ch(txt_ch), .row(py1), .bits(fbits));
-    wire text_pix = fbits[3'd7 - px1];
+    font_rom u_font(.ch(txt_ch), .row(hb_zone ? hb_py : py1), .bits(fbits));
+    wire text_pix = fbits[3'd7 - (hb_zone ? hb_px : px1)];
 
     // -----------------------------------------------------------------------
     // Headline 2x Text (SCORE / ROAD TO A / LOGIC QUIZ / GAME OVER / YOU GOT AN A / score slip)
@@ -2185,10 +2208,8 @@ module renderer (
                 rgb = (hid_mode == 2'd1) ? C_GREEN_T : (hid_mode == 2'd2) ? 12'h26b : 12'h778;
             else if (scr1 == 3'd0 && cr1 == 5'd9 && cc1 >= 7'd9 && cc1 <= 7'd11 && move_hurry)
                 rgb = anim_cnt[3] ? C_RED_T : C_INK;
-            else if (scr1 == 3'd0 && cr1 == 5'd18 && cc1 <= 7'd10)
-                rgb = (shuf_cnt != 2'd0) ? C_INK : C_PENCIL;
-            else if (scr1 == 3'd0 && cr1 == 5'd18 && cc1 >= 7'd12 && cc1 <= 7'd20)
-                rgb = (ham_cnt != 2'd0) ? C_INK : C_PENCIL;
+            else if (hb_lbl)
+                rgb = (hb_right1 ? (ham_cnt != 2'd0) : (shuf_cnt != 2'd0)) ? C_INK : C_PENCIL;
             else if (scr1 == 3'd0 && cr1 == 5'd1 && cc1 == jcur_cc)
                 rgb = C_RED_T;
             else if (scr1 == 3'd0 && cr1 == 5'd28 && tray_txt)

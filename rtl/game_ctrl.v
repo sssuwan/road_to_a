@@ -196,8 +196,8 @@ module game_ctrl #(
     wire [2:0] snap_row = (grid_cy < 11'sd0) ? 3'd0 : (grid_cy > 11'sd7) ? 3'd7 : grid_cy[2:0];
     wire hit_quiz_btn = (mouse_x >= 10'd130 && mouse_x <= 10'd510 && mouse_y >= 10'd325 && mouse_y <= 10'd385);
     // Helper buttons in the STATUS panel (same boxes as in renderer.v)
-    wire hit_btn_shuf = (mouse_y >= 10'd284 && mouse_y < 10'd310 && mouse_x >= 10'd20 && mouse_x < 10'd92);
-    wire hit_btn_ham  = (mouse_y >= 10'd284 && mouse_y < 10'd310 && mouse_x >= 10'd96 && mouse_x < 10'd168);
+    wire hit_btn_shuf = (mouse_y >= 10'd289 && mouse_y < 10'd313 && mouse_x >= 10'd24 && mouse_x < 10'd92);
+    wire hit_btn_ham  = (mouse_y >= 10'd289 && mouse_y < 10'd313 && mouse_x >= 10'd96 && mouse_x < 10'd164);
     wire want_shuf = shuffle_req || (mouse_left_press && hit_btn_shuf);
     wire want_ham  = hammer_req  || (mouse_left_press && hit_btn_ham);
     // board cell under the mouse (for the hammer)
