@@ -93,10 +93,10 @@ module tb_renderer;
 
         // Quick functional pixel checks
         screen = 5'd1;
-        sample_px(10'd208, 10'd304);
-        if (vr !== 4'hf || vg !== 4'h7 || vb !== 4'h2) fail = 1;
-        sample_px(10'd225, 10'd225);
-        if (vr !== 4'h9 || vg !== 4'he || vb !== 4'hf) fail = 1;
+        sample_px(10'd208, 10'd304);                 // orange sticky note (nt_base 4)
+        if (vr !== 4'hf || vg !== 4'h9 || vb !== 4'h3) fail = 1;
+        sample_px(10'd225, 10'd225);                 // ice frame over a cell
+        if (vr !== 4'h5 || vg !== 4'ha || vb !== 4'hd) fail = 1;
         @(negedge clk); video_on = 1'b0;
         @(posedge clk); @(posedge clk); #1;
         if (vr !== 4'd0 || vg !== 4'd0 || vb !== 4'd0) fail = 1;
@@ -106,16 +106,16 @@ module tb_renderer;
         m_act = 1'b1; dragging = 1'b1; dslot = 2'd0; mx = 10'd316; my = 10'd196;
         sample_px(10'd318, 10'd200); // interior white fill of cursor arrow
         if (vr !== 4'hf || vg !== 4'hf || vb !== 4'hf) fail = 1;
-        sample_px(10'd300, 10'd180); // floating 32x32 tile (orange tc0=3'd4)
-        if (vr !== 4'hf || vg !== 4'h7 || vb !== 4'h2) fail = 1;
+        sample_px(10'd300, 10'd180); // floating 32x32 sticky note (orange tc0=3'd4)
+        if (vr !== 4'hf || vg !== 4'h9 || vb !== 4'h3) fail = 1;
 
-        // Check fixed translucent Legend borders (Ice 474,86; GreenGhost 474,178; RedGhost 474,226)
+        // Check cheat-sheet icon borders (Ice 474,86; GreenGhost 474,178; RedGhost 474,226)
         sample_px(10'd474, 10'd86);
-        if (vr !== 4'h9 || vg !== 4'he || vb !== 4'hf) fail = 1;
+        if (vr !== 4'h5 || vg !== 4'ha || vb !== 4'hd) fail = 1;
         sample_px(10'd474, 10'd178);
-        if (vr !== 4'h4 || vg !== 4'hf || vb !== 4'h9) fail = 1;
+        if (vr !== 4'h3 || vg !== 4'ha || vb !== 4'h4) fail = 1;
         sample_px(10'd474, 10'd226);
-        if (vr !== 4'hf || vg !== 4'h4 || vb !== 4'h5) fail = 1;
+        if (vr !== 4'hd || vg !== 4'h2 || vb !== 4'h3) fail = 1;
 
         // Enable predicted clear glow on row 6 (cells 48..55) + show dissolve + cutscenes in +DUMP
         pred_clear_mask = (64'hFF << (6*8));

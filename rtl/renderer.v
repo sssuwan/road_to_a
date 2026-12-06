@@ -126,7 +126,8 @@ module renderer (
     wire [5:0] cell_id0 = {brow0, bcol0};
     wire [4:0] cx0 = x[4:0];
     wire [4:0] cy0 = y[4:0];
-    wire in_bbomb0 = (scr_grp_w == 3'd0) && !in_cut_card0 && !no_spr0 && in_board0 && bomb_active && (cell_id0 == bomb_pos) &&
+    wire in_pop0   = (screen == 5'd17) && (x >= 10'd204 && x <= 10'd438 && y >= 10'd166 && y <= 10'd212);
+    wire in_bbomb0 = (scr_grp_w == 3'd0) && !in_cut_card0 && !no_spr0 && !in_pop0 && in_board0 && bomb_active && (cell_id0 == bomb_pos) &&
                      (cx0 >= 5'd4 && cx0 < 5'd28 && cy0 >= 5'd4 && cy0 < 5'd28);
 
     wire in_trophy_top0 = (scr_grp_w == 3'd0) && (x >= 10'd16 && x < 10'd40 && y >= 10'd14 && y < 10'd38);
@@ -253,7 +254,7 @@ module renderer (
     end
 
     // -----------------------------------------------------------------------
-    // Helper Functions (Zero-multiplier chamfer rounded boxes & 3D Block Blast shader)
+    // Helper Functions (zero-multiplier chamfer rounded boxes)
     // -----------------------------------------------------------------------
     function in_rbox;
         input [9:0] px, py, x0, y0, x1b, y1b;
@@ -327,75 +328,124 @@ module renderer (
         end
     endfunction
 
-    // Vibrant Block Blast jewel colors
-    function [11:0] bb_base; input [2:0] c;
+    // -----------------------------------------------------------------------
+    // Exam-paper theme palette ("exam booklet / report card")
+    //   papers on a wooden desk, blue-black ink text, red pen marks,
+    //   blocks are sticky notes, the board is graph paper
+    // -----------------------------------------------------------------------
+    localparam [11:0] C_SHEET   = 12'hfff;  // paper sheet
+    localparam [11:0] C_CELL    = 12'hffe;  // graph-paper cell
+    localparam [11:0] C_EDGE    = 12'hccd;  // paper edge
+    localparam [11:0] C_RULE    = 12'hcdf;  // ruled notebook line
+    localparam [11:0] C_GRID    = 12'hbcd;  // graph-paper grid line
+    localparam [11:0] C_INK     = 12'h236;  // ballpoint ink
+    localparam [11:0] C_INK_D   = 12'h124;  // dark ink (headlines)
+    localparam [11:0] C_RED     = 12'hd23;  // red pen
+    localparam [11:0] C_RED_T   = 12'hc12;  // red pen text
+    localparam [11:0] C_RED_L   = 12'hfdd;  // pale red
+    localparam [11:0] C_GREEN   = 12'h3a4;  // green pen
+    localparam [11:0] C_GREEN_T = 12'h172;  // green pen text
+    localparam [11:0] C_GREEN_L = 12'hcec;  // pale green
+    localparam [11:0] C_PENCIL  = 12'h99a;  // pencil grey
+    localparam [11:0] C_HL      = 12'hfe5;  // yellow highlighter
+    localparam [11:0] C_HL2     = 12'hff9;  // light highlighter
+    localparam [11:0] C_ICE     = 12'h5ad;  // ice frame
+    localparam [11:0] C_FROST   = 12'hcef;  // ice frost dither
+    localparam [11:0] C_SHADOW  = 12'h643;  // paper shadow on the desk
+    localparam [11:0] C_ORANGE  = 12'hf93;
+
+    // Sticky-note block colors (index 1..7)
+    function [11:0] nt_base; input [2:0] c;
         begin
             case (c)
-                3'd1: bb_base = 12'h2c7; // Emerald
-                3'd2: bb_base = 12'he34; // Ruby
-                3'd3: bb_base = 12'h2be; // Cyan
-                3'd4: bb_base = 12'hf72; // Sunset Orange
-                3'd5: bb_base = 12'hc4d; // Magenta
-                3'd6: bb_base = 12'h37f; // Royal Blue
-                3'd7: bb_base = 12'hfc1; // Gold
-                default: bb_base = 12'h124;
+                3'd1: nt_base = 12'h8d5; // lime
+                3'd2: nt_base = 12'hf67; // coral
+                3'd3: nt_base = 12'h5ce; // cyan
+                3'd4: nt_base = 12'hf93; // orange
+                3'd5: nt_base = 12'hb7e; // purple
+                3'd6: nt_base = 12'h68f; // blue
+                3'd7: nt_base = 12'hfd4; // yellow
+                default: nt_base = 12'hddd;
             endcase
         end
     endfunction
 
-    function [11:0] bb_light; input [2:0] c;
+    function [11:0] nt_light; input [2:0] c;
         begin
             case (c)
-                3'd1: bb_light = 12'h6fb;
-                3'd2: bb_light = 12'hf78;
-                3'd3: bb_light = 12'h7ef;
-                3'd4: bb_light = 12'hfb6;
-                3'd5: bb_light = 12'hf8f;
-                3'd6: bb_light = 12'h7af;
-                3'd7: bb_light = 12'hff6;
-                default: bb_light = 12'h236;
+                3'd1: nt_light = 12'hcf9;
+                3'd2: nt_light = 12'hfab;
+                3'd3: nt_light = 12'haef;
+                3'd4: nt_light = 12'hfc8;
+                3'd5: nt_light = 12'hdbf;
+                3'd6: nt_light = 12'hacf;
+                3'd7: nt_light = 12'hffa;
+                default: nt_light = 12'heee;
             endcase
         end
     endfunction
 
-    function [11:0] bb_dark; input [2:0] c;
+    function [11:0] nt_dark; input [2:0] c;
         begin
             case (c)
-                3'd1: bb_dark = 12'h174;
-                3'd2: bb_dark = 12'h912;
-                3'd3: bb_dark = 12'h169;
-                3'd4: bb_dark = 12'ha30;
-                3'd5: bb_dark = 12'h718;
-                3'd6: bb_dark = 12'h13a;
-                3'd7: bb_dark = 12'hb70;
-                default: bb_dark = 12'h013;
+                3'd1: nt_dark = 12'h4a2;
+                3'd2: nt_dark = 12'hc34;
+                3'd3: nt_dark = 12'h29a;
+                3'd4: nt_dark = 12'hc60;
+                3'd5: nt_dark = 12'h74a;
+                3'd6: nt_dark = 12'h34b;
+                3'd7: nt_dark = 12'hb90;
+                default: nt_dark = 12'h999;
             endcase
         end
     endfunction
 
-    // 3D beveled tile shader (for 32x32, 20x20, or 16x16 tiles)
-    function [11:0] bb_tile;
+    // Sticky-note tile (16, 20 or 32 px): flat note, thin outline, folded bottom-right corner
+    function [11:0] note_tile;
         input [2:0] c;
         input [4:0] lx, ly;
         input [5:0] sz;
-        input [2:0] bev;
-        reg [5:0] lx6, ly6, invx, invy;
+        reg [5:0] lx6, ly6, invx, invy, f;
+        reg [6:0] dsum;
         begin
             lx6 = {1'b0, lx};
             ly6 = {1'b0, ly};
             invx = (sz - 6'd1) - lx6;
             invy = (sz - 6'd1) - ly6;
-            if (lx6 == 6'd0 || ly6 == 6'd0 || lx6 == (sz - 6'd1) || ly6 == (sz - 6'd1))
-                bb_tile = 12'h012;
-            else if ((ly6 < {3'd0, bev} && lx6 <= invy) || (lx6 < {3'd0, bev} && ly6 < invx))
-                bb_tile = bb_light(c);
-            else if (ly6 >= (sz - {3'd0, bev}) || lx6 >= (sz - {3'd0, bev}))
-                bb_tile = bb_dark(c);
-            else if (lx6 >= {3'd0, bev} + 6'd1 && lx6 <= {3'd0, bev} + 6'd2 &&
-                     ly6 >= {3'd0, bev} + 6'd1 && ly6 <= {3'd0, bev} + 6'd2)
-                bb_tile = 12'hfff;
+            f = sz[5] ? 6'd8 : 6'd4;
+            dsum = {1'b0, invx} + {1'b0, invy};
+            if (dsum < {1'b0, f})
+                note_tile = C_CELL;                                   // corner folded away
+            else if (dsum == {1'b0, f})
+                note_tile = nt_dark(c);                               // fold crease
+            else if (invx <= f && invy <= f)
+                note_tile = (invx == f || invy == f) ? nt_dark(c) : nt_light(c); // folded flap
+            else if (lx6 == 6'd0 || ly6 == 6'd0 || lx6 == (sz - 6'd1) || ly6 == (sz - 6'd1))
+                note_tile = nt_dark(c);
+            else if (ly6 == 6'd1)
+                note_tile = nt_light(c);                              // top sheen
             else
-                bb_tile = bb_base(c);
+                note_tile = nt_base(c);
+        end
+    endfunction
+
+    // Rounded distance (octagon approximation) for red-pen circles and punch holes
+    function [9:0] oct_d;
+        input [9:0] px, py, cx, cy;
+        reg [9:0] dx, dy, mx, mn;
+        begin
+            dx = (px > cx) ? (px - cx) : (cx - px);
+            dy = (py > cy) ? (py - cy) : (cy - py);
+            mx = (dx > dy) ? dx : dy;
+            mn = (dx > dy) ? dy : dx;
+            oct_d = mx + (mn >> 2) + (mn >> 3);
+        end
+    endfunction
+
+    function [3:0] pop8; input [7:0] v;
+        begin
+            pop8 = {3'd0, v[0]} + {3'd0, v[1]} + {3'd0, v[2]} + {3'd0, v[3]} +
+                   {3'd0, v[4]} + {3'd0, v[5]} + {3'd0, v[6]} + {3'd0, v[7]};
         end
     endfunction
 
@@ -449,6 +499,38 @@ module renderer (
     wire [3:0] dth, dhu, dte, don;
     bin2bcd u_cutdlt (.bin(cut_delta_sc), .th(dth), .hu(dhu), .te(dte), .on(don));
 
+    // Line-clear score slip ("+40 GREAT!") shown over the board during the clear animation (state 17)
+    wire [7:0] fx_row_full, fx_col_full;
+    genvar gi;
+    generate
+        for (gi = 0; gi < 8; gi = gi + 1) begin : g_fxline
+            assign fx_row_full[gi] = &fx_clear_mask[gi*8 +: 8];
+            assign fx_col_full[gi] = fx_clear_mask[gi]    & fx_clear_mask[8+gi]  & fx_clear_mask[16+gi] & fx_clear_mask[24+gi] &
+                                     fx_clear_mask[32+gi] & fx_clear_mask[40+gi] & fx_clear_mask[48+gi] & fx_clear_mask[56+gi];
+        end
+    endgenerate
+    wire [4:0] fx_lines = {1'b0, pop8(fx_row_full)} + {1'b0, pop8(fx_col_full)};
+    reg  [13:0] score_base;                       // score before the clear points were added
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) score_base <= 14'd0;
+        else if (screen != 5'd17) score_base <= score;
+    end
+    wire show_pop = (screen == 5'd17);
+    wire [13:0] pop_delta = (score >= score_base) ? (score - score_base) : 14'd0;
+    wire [13:0] pop_show  = (pop_delta > 14'd999) ? 14'd999 : pop_delta;
+    wire [3:0] pph, ppt, ppo;
+    bin2bcd u_pop (.bin(pop_show), .th(), .hu(pph), .te(ppt), .on(ppo));
+    wire [1:0] pop_nd = (pop_show >= 14'd100) ? 2'd3 : (pop_show >= 14'd10) ? 2'd2 : 2'd1;
+    localparam [8*8-1:0] W_GOOD  = "GOOD!   ";
+    localparam [8*8-1:0] W_GREAT = "GREAT!  ";
+    localparam [8*8-1:0] W_SUPER = "SUPER!  ";
+    localparam [8*8-1:0] W_PERF  = "PERFECT!";
+    wire [8*8-1:0] pop_word = (fx_lines >= 5'd4) ? W_PERF : (fx_lines == 5'd3) ? W_SUPER :
+                              (fx_lines == 5'd2) ? W_GREAT : W_GOOD;
+    function [7:0] str8; input [8*8-1:0] str; input [2:0] i;
+        begin str8 = str[8*(7 - i) +: 8]; end
+    endfunction
+
     wire [6:0] cc1 = x1[9:3];
     wire [4:0] cr1 = y1[8:4];
     wire [2:0] px1 = x1[2:0];
@@ -472,9 +554,9 @@ module renderer (
     wire hbtn_h_bd = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd96, 10'd284, 10'd167, 10'd309, 4'd4, 3'd2);
 
     // short fixed strings (index 0 = first character)
-    localparam [8*20-1:0] STR_HAMMER = "HAMMER: PICK A CELL ";
-    localparam [8*20-1:0] STR_STUCK  = "STUCK! USE A HELPER ";
-    localparam [8*20-1:0] STR_AUTO   = "AUTO PLAY ON (SW7)  ";
+    localparam [8*20-1:0] STR_HAMMER = "HAMMER: PICK CELL   ";
+    localparam [8*20-1:0] STR_STUCK  = "STUCK! USE HELPER   ";
+    localparam [8*20-1:0] STR_AUTO   = "AUTO PLAY (SW7)     ";
     localparam [8*20-1:0] STR_INFO   = "GRADE ?  NEW RULES! ";
     function [7:0] str20; input [8*20-1:0] str; input [4:0] i;
         begin str20 = str[8*(19 - i) +: 8]; end
@@ -848,7 +930,7 @@ module renderer (
     wire text_pix = fbits[3'd7 - px1];
 
     // -----------------------------------------------------------------------
-    // Headline 2x Text (SCORE / ROAD TO A / LOGIC QUIZ / GAME OVER / YOU GOT AN A!)
+    // Headline 2x Text (SCORE / ROAD TO A / LOGIC QUIZ / GAME OVER / YOU GOT AN A / score slip)
     // -----------------------------------------------------------------------
     wire [9:0] yb = (y1 >= 10'd12) ? (y1 - 10'd12) : 10'd0;
     wire br_ok = (y1 >= 10'd12) && (yb[9:5] < 5'd15);
@@ -857,6 +939,7 @@ module renderer (
     wire [3:0] hrow = yb[4:1];
     wire [2:0] hcol = x1[3:1];
 
+    wire [5:0] pop_i = bc1 - 6'd19;
     reg [7:0] hch;
     always @(*) begin
         hch = 8'h20;
@@ -907,6 +990,16 @@ module renderer (
                         6'd21: hch = adig(cte); 6'd22: hch = adig(con);
                         6'd24: hch = (fx_phase >= 5'd16) ? ((cut_mode == 2'd1) ? 8'h2B : 8'h2D) : 8'h20;
                         6'd25: hch = (fx_phase >= 5'd16) ? 8'h21 : 8'h20;
+                    endcase
+                end else if (show_pop && br1 == 4'd5 && bc1 >= 6'd14 && bc1 <= 6'd26) begin
+                    // line-clear score slip: "+NNN WORD" (number right-aligned at bc 17, word from bc 19)
+                    case (bc1)
+                        6'd14: hch = (pop_nd == 2'd3) ? 8'h2B : 8'h20;
+                        6'd15: hch = (pop_nd == 2'd3) ? adig(pph) : (pop_nd == 2'd2) ? 8'h2B : 8'h20;
+                        6'd16: hch = (pop_nd != 2'd1) ? adig(ppt) : 8'h2B;
+                        6'd17: hch = adig(ppo);
+                        6'd18: hch = 8'h20;
+                        default: hch = str8(pop_word, pop_i[2:0]);
                     endcase
                 end
             end
@@ -967,10 +1060,10 @@ module renderer (
             end
             3'd4: if (br1 == 4'd3) begin
                 case (bc1)
-                    6'd13: hch = 8'h59; 6'd14: hch = 8'h4F; 6'd15: hch = 8'h55;
-                    6'd17: hch = 8'h47; 6'd18: hch = 8'h4F; 6'd19: hch = 8'h54;
-                    6'd21: hch = 8'h41; 6'd22: hch = 8'h4E;
-                    6'd24: hch = 8'h41; 6'd25: hch = 8'h21;
+                    6'd14: hch = 8'h59; 6'd15: hch = 8'h4F; 6'd16: hch = 8'h55;
+                    6'd18: hch = 8'h47; 6'd19: hch = 8'h4F; 6'd20: hch = 8'h54;
+                    6'd22: hch = 8'h41; 6'd23: hch = 8'h4E;
+                    6'd25: hch = 8'h41;
                 endcase
             end
         endcase
@@ -999,53 +1092,74 @@ module renderer (
     // -----------------------------------------------------------------------
     // Geometry & Layer Composition (Stage 1 -> Stage 2)
     // -----------------------------------------------------------------------
-    // Deep Block Blast Navy Gradient Background
-    wire [3:0] bg_band = y1[8:5];
-    wire [11:0] bb_bg = {4'd2, 4'd3 + {2'b00, bg_band[3:2]}, 4'd7 + {1'b0, bg_band[3:1]}} -
-                        ((x1[4:0] == y1[4:0]) ? 12'h011 : 12'h000);
+    // Wooden desk under the papers (planks with grain; darker on GAME OVER)
+    wire [3:0] plank1     = y1[9:6];
+    wire [5:0] grain_y    = y1[5:0] + {3'd0, x1[9:7]} + {3'd0, plank1[1:0], 1'b0};
+    wire [9:0] seam_x     = plank1[0] ? 10'd200 : 10'd456;
+    wire desk_seam        = (y1[5:0] == 6'd0) || (x1 == seam_x);
+    wire desk_grain       = (grain_y[3:0] == 4'd6) || ((grain_y[4:0] == 5'd17) && x1[4]);
+    wire desk_dim         = (scr1 == 3'd3);
+    wire [11:0] desk_rgb  = desk_seam  ? (desk_dim ? 12'h431 : 12'h753) :
+                            desk_grain ? (desk_dim ? 12'h642 : 12'ha74) :
+                                         (desk_dim ? 12'h753 : 12'hb85);
 
-    // Play screen panels
-    wire in_top_bar    = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd8, 10'd6, 10'd631, 10'd50, 4'd6);
-    wire top_border    = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd8, 10'd6, 10'd631, 10'd50, 4'd6, 3'd2);
+    // ruled notebook line under every 16 px text row
+    wire ruled1 = (y1[3:0] == 4'd15);
 
-    wire in_stat_sh    = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd18, 10'd68, 10'd178, 10'd322, 4'd6);
-    wire in_stat       = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd14, 10'd64, 10'd174, 10'd318, 4'd6);
-    wire stat_border   = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd14, 10'd64, 10'd174, 10'd318, 4'd6, 3'd2);
+    // Exam header strip (PLAY + QUIZ)
+    wire top_scr       = (scr1 == 3'd0) || (scr1 == 3'd2);
+    wire in_top_sh     = top_scr && in_rbox(x1, y1, 10'd12, 10'd10, 10'd635, 10'd54, 4'd2);
+    wire in_top_bar    = top_scr && in_rbox(x1, y1, 10'd8, 10'd6, 10'd631, 10'd50, 4'd2);
+    wire top_border    = top_scr && in_rbox_edge(x1, y1, 10'd8, 10'd6, 10'd631, 10'd50, 4'd2, 3'd1);
+    wire top_red_line  = (y1 == 10'd46 || y1 == 10'd48);
+    wire score_blank   = (y1 == 10'd41) && (((scr1 == 3'd0) && x1 >= 10'd144 && x1 < 10'd208) ||
+                                            ((scr1 == 3'd2) && x1 >= 10'd112 && x1 < 10'd176));
 
-    wire in_leg_sh     = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd468, 10'd68, 10'd628, 10'd322, 4'd6);
-    wire in_leg        = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd464, 10'd64, 10'd624, 10'd318, 4'd6);
-    wire leg_border    = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd464, 10'd64, 10'd624, 10'd318, 4'd6, 3'd2);
+    // REPORT CARD (left), CHEAT SHEET (right), graph-paper board sheet
+    wire in_stat_sh    = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd18, 10'd68, 10'd178, 10'd322, 4'd2);
+    wire in_stat       = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd14, 10'd64, 10'd174, 10'd318, 4'd2);
+    wire stat_border   = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd14, 10'd64, 10'd174, 10'd318, 4'd2, 3'd1);
 
-    wire in_board_sh   = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd188, 10'd60, 10'd457, 10'd329, 4'd6);
-    wire in_board_frm  = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd184, 10'd56, 10'd453, 10'd325, 4'd6);
-    wire board_frm_bd  = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd184, 10'd56, 10'd453, 10'd325, 4'd6, 3'd3);
+    wire in_leg_sh     = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd468, 10'd68, 10'd628, 10'd322, 4'd2);
+    wire in_leg        = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd464, 10'd64, 10'd624, 10'd318, 4'd2);
+    wire leg_border    = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd464, 10'd64, 10'd624, 10'd318, 4'd2, 3'd1);
+
+    wire in_board_sh   = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd188, 10'd60, 10'd457, 10'd329, 4'd2);
+    wire in_board_frm  = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd184, 10'd56, 10'd453, 10'd325, 4'd2);
+    wire board_frm_bd  = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd184, 10'd56, 10'd453, 10'd325, 4'd2, 3'd2);
 
     // Journey bar boxes (F, D, C, B, A at cc=43,48,53,58,63 -> x0=334,374,414,454,494)
     wire [2:0] jbox_i = (x1 < 10'd370) ? 3'd0 : (x1 < 10'd410) ? 3'd1 :
                         (x1 < 10'd450) ? 3'd2 : (x1 < 10'd490) ? 3'd3 : 3'd4;
     wire [9:0] jx0 = 10'd334 + ({7'd0, jbox_i} * 10'd40);
     wire in_jbox = (scr1 == 3'd0) && (x1 >= 10'd334 && x1 < 10'd522) &&
-                   in_rbox(x1, y1, jx0, 10'd11, jx0 + 10'd27, 10'd34, 4'd4);
+                   in_rbox(x1, y1, jx0, 10'd11, jx0 + 10'd27, 10'd34, 4'd3);
     wire jbox_bd = (scr1 == 3'd0) && (x1 >= 10'd334 && x1 < 10'd522) &&
-                   in_rbox_edge(x1, y1, jx0, 10'd11, jx0 + 10'd27, 10'd34, 4'd4, 3'd2);
-    wire in_jlink = (scr1 == 3'd0) && (y1 >= 10'd21 && y1 <= 10'd23) &&
+                   in_rbox_edge(x1, y1, jx0, 10'd11, jx0 + 10'd27, 10'd34, 4'd3, 3'd2);
+    wire in_jlink = (scr1 == 3'd0) && (y1 == 10'd22) && x1[1] &&
                     ((x1 >= 10'd362 && x1 < 10'd374) || (x1 >= 10'd402 && x1 < 10'd414) ||
                      (x1 >= 10'd442 && x1 < 10'd454) || (x1 >= 10'd482 && x1 < 10'd494) ||
-                     (x1 >= 10'd522 && x1 < 10'd544 && !x1[2]));
+                     (x1 >= 10'd522 && x1 < 10'd544));
 
     // Status bars (move timer bar at y=162..167, ice timer bar at y=226..231)
     wire move_bar_bg = (scr1 == 3'd0) && (x1 >= 10'd24 && x1 < 10'd164 && y1 >= 10'd162 && y1 <= 10'd167);
     wire [9:0] move_bar_w = {4'd0, move_time} * 10'd7; // max 20*7 = 140
     wire move_bar_fg = move_bar_bg && (grade >= 3'd1) && ((x1 - 10'd24) < move_bar_w);
+    wire move_hurry  = (grade >= 3'd1) && (move_time <= 6'd5);
 
     wire ice_bar_bg = (scr1 == 3'd0) && (x1 >= 10'd24 && x1 < 10'd144 && y1 >= 10'd226 && y1 <= 10'd231);
     wire [9:0] ice_bar_w = {4'd0, ice_time} * 10'd3; // max 40*3 = 120
     wire ice_bar_fg = ice_bar_bg && has_ice && ((x1 - 10'd24) < ice_bar_w);
 
-    // Legend mini 20x20 icons matching actual board cells (Ice frost, Green/Red translucent Ghosts)
+    // Cheat-sheet 20x20 icons drawn like the real board cells (ice, green / red ghost)
     wire in_leg_ice   = (scr1 == 3'd0) && (x1 >= 10'd474 && x1 < 10'd494 && y1 >= 10'd86  && y1 < 10'd106);
     wire in_leg_green = (scr1 == 3'd0) && (x1 >= 10'd474 && x1 < 10'd494 && y1 >= 10'd178 && y1 < 10'd198);
     wire in_leg_red   = (scr1 == 3'd0) && (x1 >= 10'd474 && x1 < 10'd494 && y1 >= 10'd226 && y1 < 10'd246);
+    wire [4:0] lg_x   = x1[4:0] - 5'd26;                        // 474 -> 0
+    wire [4:0] lg_y   = in_leg_ice ? (y1[4:0] - 5'd22) :        //  86 -> 0
+                        in_leg_green ? (y1[4:0] - 5'd18) :      // 178 -> 0
+                                       (y1[4:0] - 5'd2);        // 226 -> 0
+    wire lg_edge      = (lg_x <= 5'd1) || (lg_x >= 5'd18) || (lg_y <= 5'd1) || (lg_y >= 5'd18);
 
     // Board cells & Clear/Prediction FX math
     wire [2:0] cidx1 = color[cell_id1 * 3 +: 3];
@@ -1062,24 +1176,41 @@ module renderer (
     wire [4:0] dy_c  = (cy1 >= 5'd16) ? (cy1 - 5'd16) : (5'd15 - cy1);
     wire [4:0] rad_c = (dx_c > dy_c) ? dx_c : dy_c;
     wire [4:0] keep_r = 5'd15 - {1'b0, fx_phase[3:0]};
+    // distance to the nearest cell edge (0 = outermost pixel)
+    wire [4:0] ex1 = (cx1 < 5'd16) ? cx1 : (5'd31 - cx1);
+    wire [4:0] ey1 = (cy1 < 5'd16) ? cy1 : (5'd31 - cy1);
+    wire [4:0] edge_d1 = (ex1 < ey1) ? ex1 : ey1;
+    // pencil dashes for the ghost outline
+    wire [4:0] cx_d = cx1 + 5'd2;
+    wire [4:0] cy_d = cy1 + 5'd2;
+    wire ghost_dash = (ey1 <= ex1) ? !cx_d[2] : !cy_d[2];
+    // highlighter colors cycling over the line that is about to clear
     wire [1:0] neon_sel = anim_cnt[4:3] + brow1[1:0] + bcol1[1:0];
-    wire [11:0] pred_neon = (neon_sel == 2'd0) ? 12'h5ff :
-                            (neon_sel == 2'd1) ? 12'hfe4 :
-                            (neon_sel == 2'd2) ? 12'hf6e : 12'h6fb;
+    wire [11:0] pred_hl = (neon_sel == 2'd0) ? 12'hfd3 :
+                          (neon_sel == 2'd1) ? 12'h9e6 :
+                          (neon_sel == 2'd2) ? 12'hf9c : 12'hfb5;
+    // red-pen strike through each cleared line
+    wire fx_strike = (fx_row_full[brow1] && (cy1 == 5'd15 || cy1 == 5'd16)) ||
+                     (fx_col_full[bcol1] && (cx1 == 5'd15 || cx1 == 5'd16));
     wire cursor_cell1 = (screen == 5'd1) && (cell_id1 == {cursor_row, cursor_col});
     wire cursor_bracket = cursor_cell1 &&
                           ((cx1 < 5'd8 || cx1 > 5'd23) && (cy1 < 5'd3 || cy1 > 5'd28) ||
                            (cy1 < 5'd8 || cy1 > 5'd23) && (cx1 < 5'd3 || cx1 > 5'd28));
 
-    // Tray dock & 3 centered slots (x=160, 272, 384; y=346..441)
-    wire in_tray_sh   = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd148, 10'd340, 10'd499, 10'd470, 4'd8);
-    wire in_tray_dock = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd144, 10'd336, 10'd495, 10'd466, 4'd8);
-    wire tray_dock_bd = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd144, 10'd336, 10'd495, 10'd466, 4'd8, 3'd2);
+    // Line-clear score slip over the board ("+40 GREAT!")
+    wire in_pop_sh  = show_pop && in_rbox(x1, y1, 10'd207, 10'd169, 10'd438, 10'd212, 4'd2);
+    wire in_pop_box = show_pop && in_rbox(x1, y1, 10'd204, 10'd166, 10'd435, 10'd209, 4'd2);
+    wire pop_bd     = show_pop && in_rbox_edge(x1, y1, 10'd204, 10'd166, 10'd435, 10'd209, 4'd2, 3'd2);
+
+    // Tray: manila folder with 3 index cards (x=160, 272, 384; y=346..441)
+    wire in_tray_sh   = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd148, 10'd340, 10'd499, 10'd470, 4'd3);
+    wire in_tray_dock = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd144, 10'd336, 10'd495, 10'd466, 4'd3);
+    wire tray_dock_bd = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd144, 10'd336, 10'd495, 10'd466, 4'd3, 3'd1);
 
     wire [1:0] slot1 = (x1 < 10'd264) ? 2'd0 : (x1 < 10'd376) ? 2'd1 : 2'd2;
     wire [9:0] sx0 = (slot1 == 2'd0) ? 10'd160 : (slot1 == 2'd1) ? 10'd272 : 10'd384;
-    wire in_slot = (scr1 == 3'd0) && in_rbox(x1, y1, sx0, 10'd346, sx0 + 10'd95, 10'd441, 4'd6);
-    wire slot_bd = (scr1 == 3'd0) && in_rbox_edge(x1, y1, sx0, 10'd346, sx0 + 10'd95, 10'd441, 4'd6, 3'd2);
+    wire in_slot = (scr1 == 3'd0) && in_rbox(x1, y1, sx0, 10'd346, sx0 + 10'd95, 10'd441, 4'd2);
+    wire slot_bd = (scr1 == 3'd0) && in_rbox_edge(x1, y1, sx0, 10'd346, sx0 + 10'd95, 10'd441, 4'd2, 3'd2);
     wire slot_sel = (sel_sw == slot1) && !slot_used[slot1];
     wire slot_off = slot_used[slot1];
 
@@ -1098,6 +1229,16 @@ module renderer (
     wire [9:0] tsy_rel = sy_l - {3'd0, toy};
     wire [4:0] tidx = tsy_rel[6:4] * 5'd5 + tsx_rel[6:4];
     wire tray_tile_on = in_tshape_box && tmask[tidx];
+
+    // Paper name tags on the desk (J5 status, GOOSE, PPEEM)
+    wire in_tag    = (scr1 == 3'd0) &&
+                     ((x1 >= 10'd10  && x1 <= 10'd140 && y1 >= 10'd349 && y1 <= 10'd370) ||
+                      (x1 >= 10'd50  && x1 <= 10'd101 && y1 >= 10'd446 && y1 <= 10'd465) ||
+                      (x1 >= 10'd538 && x1 <= 10'd589 && y1 >= 10'd446 && y1 <= 10'd465));
+    wire in_tag_sh = (scr1 == 3'd0) &&
+                     ((x1 >= 10'd13  && x1 <= 10'd143 && y1 >= 10'd352 && y1 <= 10'd373) ||
+                      (x1 >= 10'd53  && x1 <= 10'd104 && y1 >= 10'd449 && y1 <= 10'd468) ||
+                      (x1 >= 10'd541 && x1 <= 10'd592 && y1 >= 10'd449 && y1 <= 10'd468));
 
     // Floating full-size 32x32 piece attached to mouse cursor during drag-and-drop
     wire [24:0] dmask = (drag_slot == 2'd0) ? tray_mask0 : (drag_slot == 2'd1) ? tray_mask1 : tray_mask2;
@@ -1150,14 +1291,25 @@ module renderer (
                          (cdx < 11'd12) && (cdy < 11'd16);
     wire [1:0] cursor_px = in_cursor_box ? cursor_bmp(cdx[3:0], cdy[3:0]) : 2'b00;
 
-    // START screen card & decorative floating mini-blocks
-    wire in_start_sh = (scr1 == 3'd1) && in_rbox(x1, y1, 10'd86, 10'd54, 10'd565, 10'd442, 4'd10);
-    wire in_start    = (scr1 == 3'd1) && in_rbox(x1, y1, 10'd80, 10'd48, 10'd559, 10'd436, 4'd10);
-    wire start_bd    = (scr1 == 3'd1) && in_rbox_edge(x1, y1, 10'd80, 10'd48, 10'd559, 10'd436, 4'd10, 3'd3);
-    wire start_cta   = (scr1 == 3'd1) && in_rbox(x1, y1, 10'd188, 10'd330, 10'd451, 10'd358, 4'd6);
-    wire start_cta_bd = (scr1 == 3'd1) && in_rbox_edge(x1, y1, 10'd188, 10'd330, 10'd451, 10'd358, 4'd6, 3'd2);
+    // START: exam cover sheet (punch holes, red margin, ruled lines) + sticky notes on the desk
+    wire in_start_sh = (scr1 == 3'd1) && in_rbox(x1, y1, 10'd86, 10'd54, 10'd565, 10'd442, 4'd2);
+    wire in_start    = (scr1 == 3'd1) && in_rbox(x1, y1, 10'd80, 10'd48, 10'd559, 10'd436, 4'd2);
+    wire start_bd    = (scr1 == 3'd1) && in_rbox_edge(x1, y1, 10'd80, 10'd48, 10'd559, 10'd436, 4'd2, 3'd1);
+    wire start_cta   = (scr1 == 3'd1) && in_rbox(x1, y1, 10'd188, 10'd330, 10'd451, 10'd358, 4'd3);
+    wire start_cta_bd = (scr1 == 3'd1) && in_rbox_edge(x1, y1, 10'd188, 10'd330, 10'd451, 10'd358, 4'd3, 3'd2);
+    wire start_margin = (x1 == 10'd150 || x1 == 10'd152);
+    wire [9:0] hole_cy = (y1 < 10'd181) ? 10'd120 : (y1 < 10'd303) ? 10'd242 : 10'd364;
+    wire start_hole  = (x1 >= 10'd100 && x1 <= 10'd124) && (oct_d(x1, y1, 10'd112, hole_cy) <= 10'd7);
 
-    // Decorative 16x16 floating Block Blast shapes on START borders
+    // Red-pen circle: around the A of the title (START), the final grade (GAME OVER), the A (WIN)
+    wire [9:0] ring_cx = (scr1 == 3'd1) ? 10'd376 : (scr1 == 3'd3) ? 10'd372 : 10'd408;
+    wire [9:0] ring_cy = (scr1 == 3'd1) ? 10'd91  : (scr1 == 3'd3) ? 10'd215 : 10'd123;
+    wire [9:0] ring_r  = (scr1 == 3'd3) ? 10'd9 : 10'd15;
+    wire [9:0] ring_d  = oct_d(x1, y1, ring_cx, ring_cy);
+    wire pen_ring1     = (scr1 == 3'd1 || scr1 == 3'd3 || scr1 == 3'd4) &&
+                         (ring_d >= ring_r) && (ring_d <= ring_r + 10'd1);
+
+    // Decorative 16x16 sticky notes on the desk around the START sheet
     reg dec_on;
     reg [2:0] dec_col;
     reg [3:0] dec_lx, dec_ly;
@@ -1185,18 +1337,17 @@ module renderer (
         end
     end
 
-    // QUIZ screen panels + 4 visual switches
-    wire in_quiz_sh = (scr1 == 3'd2) && in_rbox(x1, y1, 10'd102, 10'd86, 10'd549, 10'd406, 4'd10);
-    wire in_quiz    = (scr1 == 3'd2) && in_rbox(x1, y1, 10'd96, 10'd80, 10'd543, 10'd400, 4'd10);
-    wire quiz_bd    = (scr1 == 3'd2) && in_rbox_edge(x1, y1, 10'd96, 10'd80, 10'd543, 10'd400, 4'd10, 3'd3);
-    wire quiz_hdr   = in_quiz && (y1 < 10'd142);
+    // QUIZ: pop-quiz sheet + 4 toggle switches
+    wire in_quiz_sh = (scr1 == 3'd2) && in_rbox(x1, y1, 10'd102, 10'd86, 10'd549, 10'd406, 4'd2);
+    wire in_quiz    = (scr1 == 3'd2) && in_rbox(x1, y1, 10'd96, 10'd80, 10'd543, 10'd400, 4'd2);
+    wire quiz_bd    = (scr1 == 3'd2) && in_rbox_edge(x1, y1, 10'd96, 10'd80, 10'd543, 10'd400, 4'd2, 3'd1);
     wire quiz_bar_bg = in_quiz && (x1 >= 10'd136 && x1 < 10'd504 && y1 >= 10'd312 && y1 <= 10'd322);
     wire [9:0] qbar_w = {3'd0, quiz_time} * 10'd24; // 15*24 = 360
     wire quiz_bar_fg = quiz_bar_bg && ((x1 - 10'd136) < qbar_w);
-    wire quiz_cta    = (scr1 == 3'd2) && in_rbox(x1, y1, 10'd188, 10'd330, 10'd451, 10'd358, 4'd6);
-    wire quiz_cta_bd = (scr1 == 3'd2) && in_rbox_edge(x1, y1, 10'd188, 10'd330, 10'd451, 10'd358, 4'd6, 3'd2);
-    wire in_gbadge  = (scr1 == 3'd2) && in_rbox(x1, y1, 10'd520, 10'd10, 10'd591, 10'd38, 4'd4);
-    wire gbadge_bd  = (scr1 == 3'd2) && in_rbox_edge(x1, y1, 10'd520, 10'd10, 10'd591, 10'd38, 4'd4, 3'd2);
+    wire quiz_cta    = (scr1 == 3'd2) && in_rbox(x1, y1, 10'd188, 10'd330, 10'd451, 10'd358, 4'd3);
+    wire quiz_cta_bd = (scr1 == 3'd2) && in_rbox_edge(x1, y1, 10'd188, 10'd330, 10'd451, 10'd358, 4'd3, 3'd2);
+    wire in_gbadge  = (scr1 == 3'd2) && in_rbox(x1, y1, 10'd520, 10'd10, 10'd591, 10'd38, 4'd2);
+    wire gbadge_bd  = (scr1 == 3'd2) && in_rbox_edge(x1, y1, 10'd520, 10'd10, 10'd591, 10'd38, 4'd2, 3'd2);
 
     // 4 visual switches (x=264, 296, 328, 360; y=218..245)
     wire [1:0] sw_i = (x1 < 10'd292) ? 2'd0 : (x1 < 10'd324) ? 2'd1 : (x1 < 10'd356) ? 2'd2 : 2'd3;
@@ -1208,16 +1359,15 @@ module renderer (
     wire sw_knob   = in_sw_vis && (x1 >= sw_x0 + 10'd3 && x1 <= sw_x0 + 10'd16) &&
                      (sw_is_on ? (y1 >= 10'd221 && y1 <= 10'd230) : (y1 >= 10'd233 && y1 <= 10'd242));
 
-    // GAME OVER & WIN panels (header flush to border, zero gap!)
-    wire in_over_sh = (scr1 == 3'd3) && in_rbox(x1, y1, 10'd146, 10'd118, 10'd505, 10'd350, 4'd10);
-    wire in_over    = (scr1 == 3'd3) && in_rbox(x1, y1, 10'd140, 10'd112, 10'd499, 10'd344, 4'd10);
-    wire over_bd    = (scr1 == 3'd3) && in_rbox_edge(x1, y1, 10'd140, 10'd112, 10'd499, 10'd344, 4'd10, 3'd3);
-    wire over_hdr   = in_over && (y1 < 10'd184);
+    // GAME OVER report card & WIN certificate
+    wire in_over_sh = (scr1 == 3'd3) && in_rbox(x1, y1, 10'd146, 10'd118, 10'd505, 10'd350, 4'd2);
+    wire in_over    = (scr1 == 3'd3) && in_rbox(x1, y1, 10'd140, 10'd112, 10'd499, 10'd344, 4'd2);
+    wire over_bd    = (scr1 == 3'd3) && in_rbox_edge(x1, y1, 10'd140, 10'd112, 10'd499, 10'd344, 4'd2, 3'd1);
 
-    wire in_win_sh  = (scr1 == 3'd4) && in_rbox(x1, y1, 10'd118, 10'd94, 10'd533, 10'd370, 4'd10);
-    wire in_win     = (scr1 == 3'd4) && in_rbox(x1, y1, 10'd112, 10'd88, 10'd527, 10'd364, 4'd10);
-    wire win_bd     = (scr1 == 3'd4) && in_rbox_edge(x1, y1, 10'd112, 10'd88, 10'd527, 10'd364, 4'd10, 3'd3);
-    wire win_hdr    = in_win && (y1 < 10'd154);
+    wire in_win_sh  = (scr1 == 3'd4) && in_rbox(x1, y1, 10'd118, 10'd94, 10'd533, 10'd370, 4'd2);
+    wire in_win     = (scr1 == 3'd4) && in_rbox(x1, y1, 10'd112, 10'd88, 10'd527, 10'd364, 4'd2);
+    wire win_bd     = (scr1 == 3'd4) && in_rbox_edge(x1, y1, 10'd112, 10'd88, 10'd527, 10'd364, 4'd2, 3'd3);
+    wire win_inner  = (scr1 == 3'd4) && in_rbox_edge(x1, y1, 10'd118, 10'd94, 10'd521, 10'd358, 4'd2, 3'd1);
 
     wire win_stars_a = (scr1 == 3'd4) && !in_win && (
                        diamond(x1, y1, 10'd56,  10'd72,  3'd5) ||
@@ -1228,13 +1378,13 @@ module renderer (
                        diamond(x1, y1, 10'd568, 10'd368, 3'd6) ||
                        diamond(x1, y1, 10'd460, 10'd424, 3'd4));
 
-    // Cutscene Modal Geometry, Aura, Energy Beam & Club Smash Impact (Stage 2)
-    wire in_cut_sh       = is_cut1 && in_rbox(x1, y1, 10'd134, 10'd80,  10'd517, 10'd401, 4'd10);
-    wire in_cut_box      = in_cut_card1 && in_rbox(x1, y1, 10'd128, 10'd74, 10'd511, 10'd395, 4'd10);
-    wire cut_bd          = in_cut_card1 && in_rbox_edge(x1, y1, 10'd128, 10'd74, 10'd511, 10'd395, 4'd10, 3'd3);
+    // Cutscene card, aura, energy beam & club smash impact
+    wire in_cut_sh       = is_cut1 && in_rbox(x1, y1, 10'd134, 10'd80,  10'd517, 10'd401, 4'd2);
+    wire in_cut_box      = in_cut_card1 && in_rbox(x1, y1, 10'd128, 10'd74, 10'd511, 10'd395, 4'd2);
+    wire cut_bd          = in_cut_card1 && in_rbox_edge(x1, y1, 10'd128, 10'd74, 10'd511, 10'd395, 4'd2, 3'd3);
     wire cut_hdr         = in_cut_box && (y1 < 10'd114);
-    wire in_cut_scorebox = is_cut1 && in_rbox(x1, y1, 10'd160, 10'd286, 10'd479, 10'd376, 4'd8);
-    wire cut_score_bd    = is_cut1 && in_rbox_edge(x1, y1, 10'd160, 10'd286, 10'd479, 10'd376, 4'd8, 3'd2);
+    wire in_cut_scorebox = is_cut1 && in_rbox(x1, y1, 10'd160, 10'd286, 10'd479, 10'd376, 4'd2);
+    wire cut_score_bd    = is_cut1 && in_rbox_edge(x1, y1, 10'd160, 10'd286, 10'd479, 10'd376, 4'd2, 3'd2);
 
     // Goose Power Aura + Golden Energy Beam toward center score
     wire [9:0] gd_x = (x1 > 10'd320) ? (x1 - 10'd320) : (10'd320 - x1);
@@ -1258,287 +1408,309 @@ module renderer (
                            (imp_dx == imp_dy && imp_dx <= 10'd24));
     wire cut_smash_core = cut_smash_hit && (imp_dx + imp_dy <= 10'd12);
 
+    // Text color helpers
+    wire [6:0] jcur_cc  = 7'd43 + ({4'd0, grade} * 7'd5);       // current grade box on the header strip
+    wire tray_txt       = (y1 >= 10'd336 && y1 <= 10'd466 && x1 >= 10'd144 && x1 <= 10'd495);
+
     // Final RGB mux
     reg [11:0] rgb;
     always @(*) begin
-        rgb = bb_bg;
+        rgb = desk_rgb;
 
-        if (scr1 == 3'd3) begin
-            rgb = (x1[4:0] == y1[4:0]) ? 12'h212 : 12'h312;
-        end else if (scr1 == 3'd4) begin
-            rgb = {4'd2, 4'd4 + {2'b00, bg_band[3:2]}, 4'd9 + {2'b00, bg_band[3:2]}};
-            if (win_stars_a) rgb = anim_cnt[4] ? 12'hf8d : 12'hfe4;
-            if (win_stars_b) rgb = anim_cnt[4] ? 12'hfe4 : 12'hf8d;
+        if (scr1 == 3'd4) begin
+            if (win_stars_a) rgb = anim_cnt[4] ? 12'hf8c : 12'hfd3;
+            if (win_stars_b) rgb = anim_cnt[4] ? 12'hfd3 : 12'hf8c;
         end
 
-        // START screen
+        // exam header strip (PLAY + QUIZ)
+        if (in_top_sh) rgb = C_SHADOW;
+        if (in_top_bar) begin
+            if (top_border)        rgb = C_EDGE;
+            else if (top_red_line) rgb = 12'hf99;
+            else if (score_blank)  rgb = C_PENCIL;
+            else                   rgb = C_SHEET;
+        end
+
+        // START screen: exam cover sheet
         if (scr1 == 3'd1) begin
-            if (dec_on) rgb = bb_tile(dec_col, {1'b0, dec_lx}, {1'b0, dec_ly}, 6'd16, 3'd2);
-            if (in_start_sh) rgb = 12'h012;
-            if (in_start)    rgb = start_bd ? 12'h48f : 12'h125;
-            if (in_start && x1 >= 10'd220 && x1 <= 10'd419 && y1 >= 10'd113 && y1 <= 10'd116)
-                rgb = 12'hfc2; // gold title underline
-            if (start_cta)   rgb = start_cta_bd ? 12'hff8 : (anim_cnt[4] ? 12'h2a6 : 12'h2c7);
+            if (dec_on) rgb = note_tile(dec_col, {1'b0, dec_lx}, {1'b0, dec_ly}, 6'd16);
+            if (in_start_sh) rgb = C_SHADOW;
+            if (in_start) begin
+                if (start_bd)          rgb = C_EDGE;
+                else if (start_hole)   rgb = 12'h864;
+                else if (start_margin) rgb = 12'hf99;
+                else if (ruled1 && y1 >= 10'd127 && y1 <= 10'd420) rgb = C_RULE;
+                else                   rgb = C_SHEET;
+            end
+            if (in_start && x1 >= 10'd220 && x1 <= 10'd419 && y1 >= 10'd113 && y1 <= 10'd115)
+                rgb = C_RED; // red-pen title underline
+            if (pen_ring1) rgb = C_RED;
+            if (start_cta) rgb = start_cta_bd ? C_INK : (anim_cnt[4] ? C_HL : C_HL2);
         end
 
         // PLAY screen
         if (scr1 == 3'd0) begin
-            if (in_top_bar) rgb = top_border ? 12'h36b : 12'h125;
-            if (in_jlink)   rgb = 12'h58d;
+            // journey F > D > C > B > A: passed = green, current = red-pen box, future = pencil
+            if (in_jlink) rgb = C_PENCIL;
             if (in_jbox) begin
-                if (jbox_bd) rgb = (jbox_i == grade) ? 12'hff8 : 12'h47b;
-                else if (jbox_i < grade)  rgb = 12'h296;
-                else if (jbox_i == grade) rgb = 12'h37f;
-                else rgb = 12'h124;
+                if (jbox_i < grade)       rgb = jbox_bd ? C_GREEN  : C_GREEN_L;
+                else if (jbox_i == grade) rgb = jbox_bd ? C_RED    : C_RED_L;
+                else                      rgb = jbox_bd ? C_PENCIL : C_SHEET;
             end
 
-            if (in_stat_sh) rgb = 12'h012;
+            // REPORT CARD (left)
+            if (in_stat_sh) rgb = C_SHADOW;
             if (in_stat) begin
-                if (stat_border) rgb = 12'h36b;
-                else if (y1 < 10'd80) rgb = 12'h248;
-                else rgb = 12'h125;
+                if (stat_border)        rgb = C_EDGE;
+                else if (y1 < 10'd80)   rgb = 12'hdef;
+                else if (y1 == 10'd80)  rgb = 12'h9bd;
+                else if (ruled1)        rgb = C_RULE;
+                else                    rgb = C_SHEET;
             end
-            if (move_bar_bg) rgb = move_bar_fg ? ((move_time <= 6'd5) ? 12'hf44 : 12'h3d8) : 12'h013;
-            if (ice_bar_bg)  rgb = ice_bar_fg  ? 12'h6ef : 12'h013;
-            // helper buttons: green when available, gold border while the hammer is active
-            if (in_hbtn_s) rgb = hbtn_s_bd ? ((shuf_cnt != 2'd0) ? 12'h4f9 : 12'h36b) : ((shuf_cnt != 2'd0) ? 12'h174 : 12'h124);
-            if (in_hbtn_h) rgb = hbtn_h_bd ? (is_hammer1 ? (anim_cnt[3] ? 12'hfc2 : 12'hf44) : (ham_cnt != 2'd0) ? 12'h4f9 : 12'h36b)
-                                           : ((ham_cnt != 2'd0) ? 12'h174 : 12'h124);
+            if (move_bar_bg) rgb = move_bar_fg ? (move_hurry ? (anim_cnt[3] ? C_RED : C_ORANGE) : C_GREEN) : 12'hdde;
+            if (ice_bar_bg)  rgb = ice_bar_fg  ? C_ICE : 12'hdde;
+            // helper buttons: yellow sticky tabs when available, red while the hammer is active
+            if (in_hbtn_s) rgb = hbtn_s_bd ? ((shuf_cnt != 2'd0) ? C_INK : 12'hbbc)
+                                           : ((shuf_cnt != 2'd0) ? C_HL : 12'hdde);
+            if (in_hbtn_h) rgb = hbtn_h_bd ? (is_hammer1 ? (anim_cnt[3] ? C_RED : C_ORANGE) : (ham_cnt != 2'd0) ? C_INK : 12'hbbc)
+                                           : (is_hammer1 ? C_RED_L : (ham_cnt != 2'd0) ? C_HL : 12'hdde);
 
-            if (in_leg_sh) rgb = 12'h012;
+            // CHEAT SHEET (right)
+            if (in_leg_sh) rgb = C_SHADOW;
             if (in_leg) begin
-                if (leg_border) rgb = 12'h36b;
-                else if (y1 < 10'd80) rgb = 12'h248;
-                else rgb = 12'h125;
+                if (leg_border)         rgb = C_EDGE;
+                else if (y1 < 10'd80)   rgb = 12'hfe9;
+                else if (y1 == 10'd80)  rgb = 12'hdc6;
+                else if (ruled1)        rgb = C_RULE;
+                else                    rgb = C_SHEET;
             end
             if (in_leg_ice) begin
-                rgb = bb_tile(3'd3, x1 - 10'd474, y1 - 10'd86, 6'd20, 3'd2);
-                if ((x1 - 10'd474) <= 10'd1 || (x1 - 10'd474) >= 10'd18 ||
-                    (y1 - 10'd86) <= 10'd1  || (y1 - 10'd86) >= 10'd18)
-                    rgb = 12'h9ef;
-                else if (((x1 - 10'd474) + (y1 - 10'd86)) == 10'd7 ||
-                         ((x1 - 10'd474) + (y1 - 10'd86)) == 10'd8 ||
-                         ((x1 - 10'd474) + (y1 - 10'd86)) == 10'd30 ||
-                         ((x1 - 10'd474) + (y1 - 10'd86)) == 10'd31)
-                    rgb = 12'hcff;
+                if (lg_edge) rgb = C_ICE;
+                else if (lg_x == 5'd2 || lg_x == 5'd17 || lg_y == 5'd2 || lg_y == 5'd17) rgb = 12'hfff;
+                else if ((lg_x + lg_y) == 5'd7 || (lg_x + lg_y) == 5'd8 ||
+                         (lg_x + lg_y) == 5'd28 || (lg_x + lg_y) == 5'd29) rgb = 12'hfff;
+                else rgb = (x1[0] ^ y1[0]) ? C_FROST : C_CELL;
             end
-            if (in_leg_green) begin
-                rgb = 12'h124;
-                if ((x1 - 10'd474) <= 10'd1 || (x1 - 10'd474) >= 10'd18 ||
-                    (y1 - 10'd178) <= 10'd1 || (y1 - 10'd178) >= 10'd18)
-                    rgb = 12'h4f9;
-                else if (x1[0] ^ y1[0])
-                    rgb = 12'h3a6;
-            end
-            if (in_leg_red) begin
-                rgb = 12'h124;
-                if ((x1 - 10'd474) <= 10'd1 || (x1 - 10'd474) >= 10'd18 ||
-                    (y1 - 10'd226) <= 10'd1 || (y1 - 10'd226) >= 10'd18)
-                    rgb = 12'hf45;
-                else if (x1[0] ^ y1[0])
-                    rgb = 12'ha23;
-            end
+            if (in_leg_green) rgb = lg_edge ? C_GREEN : ((x1[0] ^ y1[0]) ? 12'hbeb : C_CELL);
+            if (in_leg_red)   rgb = lg_edge ? C_RED   : ((x1[0] ^ y1[0]) ? 12'hfbb : C_CELL);
 
-            if (in_board_sh)  rgb = 12'h012;
+            // graph-paper board sheet; its frame flashes for clears, predictions and rotation
+            if (in_board_sh) rgb = C_SHADOW;
             if (in_board_frm) begin
                 if (board_frm_bd)
-                    rgb = (screen == 5'd17) ? (fx_phase[1] ? 12'hfff : 12'h5ff) :
-                          any_pred ? (anim_cnt[3] ? 12'hfe4 : 12'h5ff) :
-                          rot_warn ? (anim_cnt[3] ? 12'hf44 : 12'hfc2) : 12'h47c;
-                else rgb = 12'h113;
+                    rgb = (screen == 5'd17) ? (fx_phase[1] ? C_RED : 12'hfd3) :
+                          any_pred ? (anim_cnt[3] ? 12'hfd3 : 12'h9e6) :
+                          rot_warn ? (anim_cnt[3] ? C_RED : C_ORANGE) : C_PENCIL;
+                else rgb = C_SHEET;
             end
 
             if (inb1) begin
-                // Recessed dark navy well for empty cell
-                if (cx1 == 5'd0 || cy1 == 5'd0) rgb = 12'h012;
-                else if (cx1 == 5'd1 || cy1 == 5'd1) rgb = 12'h113;
-                else if (cx1 == 5'd31 || cy1 == 5'd31) rgb = 12'h236;
-                else rgb = 12'h124;
+                // graph paper cell (darker centre lines help counting)
+                if (cx1 == 5'd0 || cy1 == 5'd0 || (bcol1 == 3'd7 && cx1 == 5'd31) || (brow1 == 3'd7 && cy1 == 5'd31))
+                    rgb = ((cx1 == 5'd0 && bcol1 == 3'd4) || (cy1 == 5'd0 && brow1 == 3'd4)) ? 12'h9ac : C_GRID;
+                else
+                    rgb = C_CELL;
 
                 if (occ_cell1)
-                    rgb = bb_tile(cidx1, cx1, cy1, 6'd32, 3'd3);
+                    rgb = note_tile(cidx1, cx1, cy1, 6'd32);
 
-                // Frosted ice crystal overlay preserving underlying color
+                // Ice: frosted frame + frost dither, the note underneath stays visible
                 if (ice_cell1) begin
-                    if (cx1 <= 5'd2 || cx1 >= 5'd29 || cy1 <= 5'd2 || cy1 >= 5'd29)
-                        rgb = 12'h9ef;
+                    if (edge_d1 <= 5'd1)
+                        rgb = C_ICE;
+                    else if (edge_d1 == 5'd2)
+                        rgb = 12'hfff;
                     else if ((cx1 + cy1) == 6'd12 || (cx1 + cy1) == 6'd13 ||
                              (cx1 + cy1) == 6'd49 || (cx1 + cy1) == 6'd50)
-                        rgb = 12'hcff;
+                        rgb = 12'hfff;
+                    else if (x1[0] ^ y1[0])
+                        rgb = C_FROST;
                 end
 
-                // Ice 2: thick double frost frame with a cross (needs two line clears)
+                // Ice 2: thick double frame with a cross, denser frost (needs two line clears)
                 if (ice2[cell_id1]) begin
-                    if (cx1 <= 5'd3 || cx1 >= 5'd28 || cy1 <= 5'd3 || cy1 >= 5'd28)
-                        rgb = 12'hdff;
+                    if (edge_d1 <= 5'd3)
+                        rgb = (edge_d1 == 5'd2) ? 12'hdff : 12'h38b;
                     else if (cx1 == 5'd6 || cx1 == 5'd25 || cy1 == 5'd6 || cy1 == 5'd25)
-                        rgb = 12'h9ef;
+                        rgb = C_ICE;
                     else if ((cx1 == cy1 || cx1 + cy1 == 6'd31) && cx1 > 5'd6 && cx1 < 5'd25)
-                        rgb = 12'hbef;
+                        rgb = 12'hfff;
+                    else if (x1[0] | y1[0])
+                        rgb = C_FROST;
                 end
 
-                // Hammer target
+                // Hammer target: red-pen X
                 if (is_hammer1 && cell_id1 == {cursor_row, cursor_col}) begin
-                    if (cx1 <= 5'd2 || cx1 >= 5'd29 || cy1 <= 5'd2 || cy1 >= 5'd29)
-                        rgb = anim_cnt[3] ? 12'hf44 : 12'hfc2;
+                    if (edge_d1 <= 5'd2)
+                        rgb = anim_cnt[3] ? C_RED : C_ORANGE;
                     else if ((cx1 == cy1 || cx1 + cy1 == 6'd31 || cx1 + 5'd1 == cy1 || cx1 + cy1 == 6'd32))
-                        rgb = 12'hf44;
+                        rgb = C_RED;
                 end
 
                 // Bomb danger highlight behind sprite
-                if (bomb_cell1 && (cx1 >= 5'd2 && cx1 <= 5'd29 && cy1 >= 5'd2 && cy1 <= 5'd29)) begin
-                    if (bomb_count <= 4'd2 && anim_cnt[4]) rgb = 12'h912;
+                if (bomb_cell1 && edge_d1 >= 5'd2) begin
+                    if (bomb_count <= 4'd2 && anim_cnt[4]) rgb = 12'hfaa;
                 end
 
-                // Ghost preview (outline + translucent dither)
+                // Ghost preview: dashed pencil outline + light dither (green = fits, red = cannot fit)
                 if (ghost_cell1) begin
-                    if (cx1 <= 5'd2 || cx1 >= 5'd29 || cy1 <= 5'd2 || cy1 >= 5'd29)
-                        rgb = ghost_fits ? 12'h4f9 : 12'hf45;
-                    else if (x1[0] ^ y1[0])
-                        rgb = ghost_fits ? 12'h3a6 : 12'ha23;
+                    if (edge_d1 <= 5'd1) begin
+                        if (ghost_dash) rgb = ghost_fits ? C_GREEN : C_RED;
+                    end else if (x1[0] ^ y1[0])
+                        rgb = ghost_fits ? 12'hbeb : 12'hfbb;
                 end
 
-                // Block Blast anticipated clear neon aurora & sparkle aura (while hovering valid fit!)
+                // Line about to clear: highlighter marker over the whole line
                 if (pred_cell1) begin
-                    if (cx1 <= 5'd2 || cx1 >= 5'd29 || cy1 <= 5'd2 || cy1 >= 5'd29)
-                        rgb = pred_neon;
-                    else if ((cx1 + cy1) == {1'b0, anim_cnt[4:0]} ||
-                             (cx1 == 5'd4 && cy1 == 5'd4))
+                    if (edge_d1 <= 5'd1)
+                        rgb = pred_hl;
+                    else if ((cx1 + cy1) == {1'b0, anim_cnt[4:0]})
                         rgb = 12'hfff;
-                    else if (!occ_cell1 && (x1[0] ^ y1[0]))
-                        rgb = 12'h7ef;
+                    else if (!occ_cell1 && !(x1[0] ^ y1[0]))
+                        rgb = 12'hff8;
                 end
 
-                // Line clear flash & shrink-dissolve animation (S_CLEAR_FX = 5'd17)
+                // Line clear: highlight flash + red-pen strike, then the note shrinks away
                 if (fx_cell1) begin
                     if (!fx_phase[4]) begin
-                        // Flash & pulse phase (0..15)
-                        if (!fx_phase[1]) begin
-                            if (rad_c >= 5'd12)      rgb = 12'h5ff;
-                            else if (rad_c >= 5'd8)  rgb = 12'hfe5;
-                            else                     rgb = 12'hfff;
-                        end else if (rad_c >= 5'd13) begin
-                            rgb = 12'hfe4;
-                        end
+                        if (!fx_phase[1])
+                            rgb = (rad_c >= 5'd12) ? 12'hfd3 : 12'hffb;
+                        else if (rad_c >= 5'd13)
+                            rgb = 12'hfd3;
+                        if (fx_strike) rgb = C_RED;
                     end else begin
-                        // Shrink inward & burst particles dissolve phase (16..31)
-                        if (cx1 == 5'd0 || cy1 == 5'd0) rgb = 12'h012;
-                        else if (cx1 == 5'd1 || cy1 == 5'd1) rgb = 12'h113;
-                        else if (cx1 == 5'd31 || cy1 == 5'd31) rgb = 12'h236;
-                        else rgb = 12'h124;
-
+                        rgb = (cx1 == 5'd0 || cy1 == 5'd0) ? C_GRID : C_CELL;
                         if (rad_c <= keep_r) begin
                             if (rad_c == keep_r)
-                                rgb = fx_phase[0] ? 12'hfff : 12'h5ff;
+                                rgb = fx_phase[0] ? C_RED : 12'hfd3;
                             else
-                                rgb = fx_phase[2] ? 12'hfe6 : bb_light(cidx1);
+                                rgb = fx_phase[2] ? 12'hffb : nt_light(cidx1);
+                            if (fx_strike) rgb = C_RED;
                         end else if ((dx_c == dy_c) && (dx_c >= keep_r + 5'd1) && (dx_c <= keep_r + 5'd3)) begin
-                            rgb = fx_phase[0] ? 12'hfff : 12'hfc2;
+                            rgb = fx_phase[0] ? C_RED : 12'hfd3;
                         end
                     end
                 end
 
-                // Golden cursor corner brackets
+                // Keyboard cursor: ink corner brackets
                 if (cursor_bracket)
-                    rgb = 12'hfe3;
+                    rgb = C_INK_D;
             end
 
-            // Bottom tray
-            if (in_tray_sh)   rgb = 12'h012;
-            if (in_tray_dock) rgb = tray_dock_bd ? 12'h36b : 12'h125;
+            // score slip for a line clear
+            if (in_pop_sh)  rgb = 12'hbbc;
+            if (in_pop_box) rgb = pop_bd ? C_RED : C_SHEET;
+
+            // Bottom tray: manila folder + index cards
+            if (in_tray_sh)   rgb = C_SHADOW;
+            if (in_tray_dock) rgb = tray_dock_bd ? 12'hb96 : 12'hdc9;
             if (in_slot) begin
-                if (slot_off)      rgb = slot_bd ? 12'h235 : 12'h113;
-                else if (slot_sel) rgb = slot_bd ? 12'hfc2 : 12'h248;
-                else               rgb = slot_bd ? 12'h47b : 12'h136;
+                if (slot_off)           rgb = slot_bd ? 12'hbbb : 12'hddd;
+                else if (slot_bd)       rgb = slot_sel ? C_RED : 12'hcba;
+                else if (y1 == 10'd357) rgb = 12'hf99;
+                else if (ruled1 && y1 > 10'd357) rgb = C_RULE;
+                else                    rgb = slot_sel ? 12'hffc : C_SHEET;
             end
             if (tray_tile_on)
-                rgb = bb_tile(tcol, {1'b0, tsx_rel[3:0]}, {1'b0, tsy_rel[3:0]}, 6'd16, 3'd2);
+                rgb = note_tile(tcol, {1'b0, tsx_rel[3:0]}, {1'b0, tsy_rel[3:0]}, 6'd16);
+
+            // name tags on the desk
+            if (in_tag_sh) rgb = C_SHADOW;
+            if (in_tag)    rgb = C_SHEET;
         end
 
-        // QUIZ screen
+        // QUIZ screen: pop-quiz sheet
         if (scr1 == 3'd2) begin
-            if (in_top_bar || (y1 >= 10'd6 && y1 <= 10'd50 && x1 >= 10'd8 && x1 <= 10'd631 &&
-                in_rbox(x1, y1, 10'd8, 10'd6, 10'd631, 10'd50, 4'd6)))
-                rgb = in_rbox_edge(x1, y1, 10'd8, 10'd6, 10'd631, 10'd50, 4'd6, 3'd2) ? 12'h47b : 12'h125;
-            if (in_gbadge) rgb = gbadge_bd ? 12'hfc2 : 12'h248;
-            if (in_quiz_sh) rgb = 12'h012;
+            if (in_gbadge) rgb = gbadge_bd ? C_RED : C_RED_L;
+            if (in_quiz_sh) rgb = C_SHADOW;
             if (in_quiz) begin
-                if (quiz_bd) rgb = 12'he45;
-                else if (quiz_hdr) rgb = (y1 >= 10'd140) ? 12'he45 : 12'h512;
-                else rgb = 12'h125;
+                if (quiz_bd)            rgb = C_EDGE;
+                else if (y1 < 10'd139)  rgb = C_RED_L;
+                else if (y1 <= 10'd141) rgb = C_RED;
+                else if (ruled1 && y1 >= 10'd208) rgb = C_RULE;
+                else                    rgb = C_SHEET;
             end
             if (in_sw_vis) begin
-                if (sw_bd) rgb = 12'h012;
+                if (sw_bd) rgb = C_INK;
                 else if (sw_knob) rgb = 12'hfff;
-                else rgb = sw_is_on ? 12'h295 : 12'h346;
+                else rgb = sw_is_on ? C_GREEN : 12'hccd;
             end
-            if (quiz_bar_bg) rgb = quiz_bar_fg ? ((quiz_time > 7'd5) ? 12'h3d8 : 12'he45) : 12'h013;
-            if (quiz_cta)    rgb = quiz_cta_bd ? 12'hff8 : 12'h295;
+            if (quiz_bar_bg) rgb = quiz_bar_fg ? ((quiz_time > 7'd5) ? C_GREEN : (anim_cnt[3] ? C_RED : C_ORANGE)) : 12'hdde;
+            if (quiz_cta)    rgb = quiz_cta_bd ? C_INK : (anim_cnt[4] ? C_HL : C_HL2);
         end
 
-        // GAME OVER screen
+        // GAME OVER screen: report card, final grade circled in red
         if (scr1 == 3'd3) begin
-            if (in_over_sh) rgb = 12'h101;
+            if (in_over_sh) rgb = C_SHADOW;
             if (in_over) begin
-                if (over_bd) rgb = 12'he45;
-                else if (over_hdr) rgb = (y1 >= 10'd182) ? 12'he45 : 12'h512;
-                else rgb = 12'h124;
+                if (over_bd)            rgb = C_EDGE;
+                else if (y1 < 10'd181)  rgb = C_RED_L;
+                else if (y1 <= 10'd183) rgb = C_RED;
+                else if (ruled1)        rgb = C_RULE;
+                else                    rgb = C_SHEET;
             end
+            if (pen_ring1) rgb = C_RED;
         end
 
-        // WIN screen
+        // WIN screen: certificate with a gold double frame
         if (scr1 == 3'd4) begin
-            if (in_win_sh) rgb = 12'h013;
+            if (in_win_sh) rgb = C_SHADOW;
             if (in_win) begin
-                if (win_bd) rgb = 12'hfc2;
-                else if (win_hdr) rgb = (y1 >= 10'd152) ? 12'hfc2 : 12'h25a;
-                else rgb = 12'h137;
+                if (win_bd)             rgb = 12'hca3;
+                else if (win_inner)     rgb = 12'hdb5;
+                else if (y1 < 10'd154)  rgb = 12'hfe9;
+                else if (y1 == 10'd154) rgb = 12'hdb5;
+                else                    rgb = C_CELL;
             end
+            if (pen_ring1) rgb = C_RED;
         end
 
-        // Cutscene Modal Overlay (Grade Up = Goose Power! / Demoted = PPeem Club Smash!)
+        // Cutscene card (Grade Up = Goose Power! / Demoted = PPeem Club Smash!)
         if (is_cut1) begin
-            if (in_cut_sh) rgb = 12'h001;
+            if (in_cut_sh) rgb = C_SHADOW;
             if (in_cut_box) begin
                 if (cut_bd) begin
-                    rgb = (cut_mode == 2'd1) ? (fx_phase[1] ? 12'hfe4 : 12'h5ff) :
-                                               (fx_phase[1] ? 12'hf34 : 12'hf82);
+                    rgb = (cut_mode == 2'd1) ? (fx_phase[1] ? 12'hfd3 : C_GREEN) :
+                                               (fx_phase[1] ? C_RED : C_ORANGE);
                 end else if (cut_hdr) begin
                     if (y1 >= 10'd111)
-                        rgb = (cut_mode == 2'd1) ? 12'hfe4 : 12'hf44;
+                        rgb = (cut_mode == 2'd1) ? C_GREEN : C_RED;
                     else
-                        rgb = (cut_mode == 2'd1) ? 12'hb70 : 12'h712;
+                        rgb = (cut_mode == 2'd1) ? C_GREEN_L : C_RED_L;
                 end else begin
-                    rgb = (cut_mode == 2'd1) ? 12'h126 : 12'h212;
+                    rgb = (cut_mode == 2'd1) ? 12'hdef : 12'hfee;
                 end
             end
-            if (cut_goose_aura) rgb = fx_phase[0] ? 12'hfe4 : 12'h5ff;
-            if (cut_goose_beam) rgb = (gd_x < 10'd14) ? 12'hff8 : 12'h5ff;
+            if (cut_goose_aura) rgb = fx_phase[0] ? 12'hfd3 : 12'h9e6;
+            if (cut_goose_beam) rgb = (gd_x < 10'd14) ? 12'hff8 : 12'hfd3;
             if (in_cut_scorebox) begin
                 if (cut_score_bd)
-                    rgb = (fx_phase >= 5'd16) ? ((cut_mode == 2'd1) ? 12'h3e8 : 12'hf44) : 12'h47b;
+                    rgb = (fx_phase >= 5'd16) ? ((cut_mode == 2'd1) ? C_GREEN : C_RED) : C_INK;
                 else if (fx_phase >= 5'd16 && fx_phase <= 5'd20)
-                    rgb = (cut_mode == 2'd1) ? 12'h143 : 12'h511;
+                    rgb = (cut_mode == 2'd1) ? C_GREEN_L : C_RED_L;
                 else
-                    rgb = 12'h013;
+                    rgb = C_SHEET;
             end
         end
 
-        // Info card: what is new at this grade (state 19)
+        // Info card: what is new at this grade (state 19) as a big yellow memo with tape
         if (is_info1) begin
-            if (in_rbox(x1, y1, 10'd102, 10'd70, 10'd549, 10'd421, 4'd8)) rgb = 12'h001;
-            if (in_rbox(x1, y1, 10'd96, 10'd64, 10'd543, 10'd415, 4'd8)) begin
-                if (in_rbox_edge(x1, y1, 10'd96, 10'd64, 10'd543, 10'd415, 4'd8, 3'd3)) rgb = 12'hfc2;
-                else if (y1 < 10'd110) rgb = 12'h248;
-                else rgb = 12'h126;
+            if (in_rbox(x1, y1, 10'd102, 10'd70, 10'd549, 10'd421, 4'd2)) rgb = C_SHADOW;
+            if (in_rbox(x1, y1, 10'd96, 10'd64, 10'd543, 10'd415, 4'd2)) begin
+                if (in_rbox_edge(x1, y1, 10'd96, 10'd64, 10'd543, 10'd415, 4'd2, 3'd1)) rgb = 12'hdb4;
+                else if (y1 < 10'd110) rgb = 12'hfd6;
+                else if (ruled1)       rgb = 12'hed7;
+                else                   rgb = 12'hfe8;
             end
+            if (x1 >= 10'd280 && x1 <= 10'd359 && y1 >= 10'd56 && y1 <= 10'd73)
+                rgb = (x1[0] ^ y1[0]) ? 12'heed : 12'hdcb;
         end
         // No moves left: helper prompt over the board (state 23)
         if (is_stuck1) begin
-            if (in_rbox(x1, y1, 10'd186, 10'd134, 10'd459, 10'd239, 4'd6)) rgb = 12'h001;
-            if (in_rbox(x1, y1, 10'd180, 10'd128, 10'd453, 10'd233, 4'd6)) begin
-                if (in_rbox_edge(x1, y1, 10'd180, 10'd128, 10'd453, 10'd233, 4'd6, 3'd3)) rgb = anim_cnt[3] ? 12'hf44 : 12'hfc2;
-                else rgb = 12'h212;
+            if (in_rbox(x1, y1, 10'd186, 10'd134, 10'd459, 10'd239, 4'd2)) rgb = C_SHADOW;
+            if (in_rbox(x1, y1, 10'd180, 10'd128, 10'd453, 10'd233, 4'd2)) begin
+                if (in_rbox_edge(x1, y1, 10'd180, 10'd128, 10'd453, 10'd233, 4'd2, 3'd3)) rgb = anim_cnt[3] ? C_RED : C_ORANGE;
+                else rgb = C_SHEET;
             end
         end
 
@@ -1547,49 +1719,64 @@ module renderer (
             rgb = spr_pal(spr_idx1);
 
         // Impact starburst on top of smash point
-        if (cut_smash_core) rgb = 12'hfff;
-        else if (cut_smash_hit) rgb = fx_phase[0] ? 12'hfe4 : 12'hf62;
+        if (cut_smash_core) rgb = 12'hfe6;
+        else if (cut_smash_hit) rgb = fx_phase[0] ? 12'hfd3 : 12'hf62;
 
         // Bomb countdown digit on top of bomb sprite
-        if (bomb_dig_pix && !in_cut_card1 && !in_info_card1 && !in_stuck_box1)
+        if (bomb_dig_pix && !in_cut_card1 && !in_info_card1 && !in_stuck_box1 && !in_pop_box)
             rgb = (bomb_count <= 4'd2 && anim_cnt[4]) ? 12'hff4 : 12'hfff;
 
-        // Text overlays
+        // Text overlays: ink on paper, red pen for warnings and teacher comments
         if (text_pix && scr1 != 3'd5) begin
             if (in_info_card1)
-                rgb = (cr1 == 5'd7) ? 12'hfc2 : (cr1 == 5'd22) ? (anim_cnt[4] ? 12'h4f9 : 12'hfff) : 12'hfff;
+                rgb = (cr1 == 5'd7) ? C_RED_T : (cr1 == 5'd22) ? (anim_cnt[4] ? C_GREEN_T : C_INK) : C_INK;
             else if (in_stuck_txt1)
-                rgb = (cr1 == 5'd9) ? 12'hf66 : 12'hfff;
+                rgb = (cr1 == 5'd9) ? C_RED_T : C_INK;
             else if (scr1 == 3'd0 && cr1 == 5'd17 && cc1 < 7'd24 && (is_hammer1 || is_stuck1))
-                rgb = anim_cnt[3] ? 12'hf55 : 12'hfc2;
+                rgb = anim_cnt[3] ? C_RED_T : 12'hc50;
             else if (scr1 == 3'd0 && cr1 == 5'd22 && cc1 < 7'd20 && auto_on)
-                rgb = 12'hfc2;
+                rgb = C_RED_T;
             else if (is_cut1 && cr1 == 5'd22 && cc1 >= 7'd23 && cc1 <= 7'd56)
-                rgb = (fx_phase >= 5'd16) ? ((cut_mode == 2'd1) ? 12'h5fa : 12'hf88) : 12'hff8;
+                rgb = (fx_phase >= 5'd16) ? ((cut_mode == 2'd1) ? C_GREEN_T : C_RED_T) : C_INK;
             else if (scr1 == 3'd0 && cr1 == 5'd17 && cc1 < 7'd24 && rot_warn)
-                rgb = anim_cnt[3] ? 12'hf55 : 12'hfc2;
+                rgb = anim_cnt[3] ? C_RED_T : 12'hc50;
             else if (scr1 == 3'd0 && cr1 == 5'd17 && cc1 < 7'd24 && ice_blocking)
-                rgb = 12'h7ef;
+                rgb = 12'h27a;
             else if ((scr1 == 3'd1 && cr1 == 5'd24) || (scr1 == 3'd0 && cr1 == 5'd22 && cc1 < 7'd20))
-                rgb = (hid_mode == 2'd1) ? 12'h4f9 : (hid_mode == 2'd2) ? 12'h6ef : 12'h9ab;
-            else if (scr1 == 3'd1 && start_cta)
-                rgb = 12'hfff;
+                rgb = (hid_mode == 2'd1) ? C_GREEN_T : (hid_mode == 2'd2) ? 12'h26b : 12'h778;
+            else if (scr1 == 3'd0 && cr1 == 5'd9 && cc1 >= 7'd9 && cc1 <= 7'd11 && move_hurry)
+                rgb = anim_cnt[3] ? C_RED_T : C_INK;
+            else if (scr1 == 3'd0 && cr1 == 5'd18 && cc1 <= 7'd10)
+                rgb = (shuf_cnt != 2'd0) ? C_INK : C_PENCIL;
+            else if (scr1 == 3'd0 && cr1 == 5'd18 && cc1 >= 7'd12 && cc1 <= 7'd20)
+                rgb = (ham_cnt != 2'd0) ? C_INK : C_PENCIL;
+            else if (scr1 == 3'd0 && ((cr1 == 5'd1 && cc1 == jcur_cc) ||
+                     (cr1 == 5'd2 && cc1 + 7'd1 >= jcur_cc && cc1 <= jcur_cc + 7'd1)))
+                rgb = C_RED_T;
+            else if (scr1 == 3'd0 && cr1 == 5'd28 && tray_txt)
+                rgb = (txt_ch == 8'h2A) ? C_RED_T : slot_used[slot1] ? C_PENCIL : C_INK;
+            else if ((scr1 == 3'd2 && cr1 == 5'd1 && cc1 >= 7'd66) ||
+                     (scr1 == 3'd3 && (cr1 == 5'd17 || (cr1 == 5'd13 && cc1 == 7'd46))) ||
+                     (scr1 == 3'd4 && cr1 == 5'd18))
+                rgb = C_RED_T;
             else
-                rgb = 12'heef;
+                rgb = C_INK;
         end
         if (head_pix) begin
-            if (is_cut1 && br1 == 4'd2) rgb = 12'hfff;
-            else if (is_info1 && br1 == 4'd2) rgb = 12'hfe4;
+            if (show_pop && br1 == 4'd5) rgb = C_RED_T;
+            else if (is_cut1 && br1 == 4'd2) rgb = (cut_mode == 2'd1) ? C_GREEN_T : C_RED_T;
+            else if (is_info1 && br1 == 4'd2) rgb = C_RED_T;
             else if (is_cut1 && br1 == 4'd9)
-                rgb = (fx_phase >= 5'd16) ? ((cut_mode == 2'd1) ? 12'h4f9 : 12'hf55) : 12'hfe4;
-            else if (scr1 == 3'd4 || scr1 == 3'd1) rgb = 12'hfd4;
-            else if (scr1 == 3'd3) rgb = 12'hf77;
-            else rgb = 12'hfff;
+                rgb = (fx_phase >= 5'd16) ? ((cut_mode == 2'd1) ? C_GREEN_T : C_RED_T) : C_INK_D;
+            else if (scr1 == 3'd2 && br1 == 4'd3) rgb = C_RED_T;
+            else if (scr1 == 3'd3) rgb = C_RED_T;
+            else if (scr1 == 3'd4 && bc1 == 6'd25) rgb = C_RED_T;
+            else rgb = C_INK_D;
         end
 
         // Floating dragged piece sits cleanly above UI before pointer cursor
         if (drag_tile_on)
-            rgb = bb_tile(dcol, fdx[4:0], fdy[4:0], 6'd32, 3'd3);
+            rgb = note_tile(dcol, fdx[4:0], fdy[4:0], 6'd32);
 
         // Mouse arrow cursor overlay (topmost)
         if (cursor_px == 2'b01) rgb = 12'h012;

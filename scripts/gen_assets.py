@@ -892,8 +892,8 @@ def gen_ui_text_rom():
     put(0, 1, 63, "A")
     put(0, 1, 73, "PROF")
 
-    # Left status panel (x=14..176 -> cc=2..21)
-    put(0, 4, 3, "STATUS")
+    # Left REPORT CARD panel (x=14..176 -> cc=2..21)
+    put(0, 4, 3, "REPORT CARD")
     put(0, 5, 3, "GRADE:")
     put(0, 7, 3, "NEXT:")
     put(0, 9, 3, "MOVE:")
@@ -901,8 +901,8 @@ def gen_ui_text_rom():
     put(0, 13, 3, "ICE:")
     put(0, 15, 3, "ROT:")
 
-    # Right legend & controls panel (x=464..626 -> icons x=470..494, text cc=63..77)
-    put(0, 4, 60, "LEGEND")
+    # Right CHEAT SHEET panel: legend + controls (x=464..626 -> icons x=470..494, text cc=63..77)
+    put(0, 4, 60, "CHEAT SHEET")
     put(0, 5, 63, "ICE CELL")
     put(0, 6, 63, "BLOCKS CLEAR")
     put(0, 8, 63, "BOMB CELL")
@@ -945,14 +945,16 @@ def gen_ui_text_rom():
     center(2, 23, "CORRECT: +30 | WRONG/TIME: DROP   TO  ")
 
     # ---- Screen 3: GAME OVER ----
-    center(3, 13, "FINAL GRADE:  ")
+    put(3, 13, 32, "FINAL GRADE:")  # grade letter at col 46 (renderer), circled in red pen
     center(3, 15, "FINAL SCORE:     ")
+    center(3, 17, "SEE ME AFTER CLASS!")
     center(3, 19, "PRESS BTNC TO CONTINUE")
 
     # ---- Screen 4: WIN ----
     center(4, 12, "CONGRATULATIONS!")
     center(4, 14, "YOU REACHED THE PROFESSOR")
     center(4, 16, "FINAL SCORE:     ")
+    center(4, 18, "EXCELLENT WORK!")
     center(4, 20, "PRESS BTNC TO CONTINUE")
 
     # Emit rtl/ui_text_rom.mem (padded to 16384 for clean BRAM inference)

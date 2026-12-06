@@ -25,3 +25,10 @@ FLASH-FIRST order. Status: [ ] todo, [~] in progress/blocked, [x] done+PASS.
 - [x] `renderer` + `gen_assets.py` — SHUF/HAMR buttons, hammer target, Ice 2 frame, stuck box, 4 grade info cards, START help lines (Icarus + Verilator sim screenshots checked)
 - [ ] Vivado build: check 0 latches, WNS >= 0 (new S_AUTO path: placement_check -> u_pred_lc -> compare), BRAM count unchanged — NOT VERIFIED
 - [ ] Board test: SW7/SW8/SW9 (SW8/SW9 are LVCMOS18 pins, already in XDC), R/H on USB keyboard, info cards, auto play — NOT VERIFIED
+
+## 2026-12-06 — Exam-paper UI theme (branch `feature/exam-theme`)
+- [x] `renderer` restyle: desk + paper panels, sticky-note blocks, graph-paper board, index-card tray, cover-sheet START, pop-quiz QUIZ, report-card GAME OVER, certificate WIN, memo info cards, paper cutscene card (`tb_renderer.v` PASS with new colors)
+- [x] Line-clear score slip (`+NN WORD`) + move bar red blink at <= 5 s
+- [x] `gen_assets.py`: REPORT CARD / CHEAT SHEET titles, teacher comments on GAME OVER / WIN (sprite_rom.mem unchanged)
+- [ ] Vivado 2-phase build: check WNS >= 0, LUTs, 0 latches; look at the colors on the real VGA monitor
+

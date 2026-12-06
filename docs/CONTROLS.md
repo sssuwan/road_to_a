@@ -19,12 +19,12 @@
   - `SW[15]` = Grade F (0), `SW[14]` = Grade D (150), `SW[13]` = Grade C (400), `SW[12]` = Grade B (750), `SW[11]` = Grade A (1200).
   - On START screen: selects starting grade. During PLAY / QUIZ / GAME OVER / WIN: flipping any switch `SW[15:11]` UP jumps immediately to that stage cleanly.
 - **SW[10]**: mute PWM audio SFX (0 = sound ON, 1 = muted).
-- **SW[9] / SW[8] (helpers, branch `feature/helpers-autoplay`)**: flip UP once = use one SHUFFLE / HAMMER (edge triggered, flip down before the next use). Same as keyboard `R` / `H` or clicking the `SHUF:n` / `HAMR:n` buttons in the STATUS panel.
+- **SW[9] / SW[8] (helpers, branch `feature/helpers-autoplay`)**: flip UP once = use one SHUFFLE / HAMMER (edge triggered, flip down before the next use). Same as keyboard `R` / `H` or clicking the `SHUF:n` / `HAMR:n` buttons in the STATUS panel (called REPORT CARD on branch `feature/exam-theme`).
 - **SW[7] (auto play for the demo)**: UP = the game plays itself (best placement every 0.5 s, answers the quiz correctly, uses SHUFFLE when stuck, skips START / info cards / GAME OVER by itself). DOWN = normal play. The player can still play while it is on.
 - **Backup Physical Controls**: `SW[1:0]` selects tray slot (`00=slot0, 01=slot1, 10=slot2, 11=none`, synced live when flipped), `BTNU/D/L/R` moves cursor, `BTNC` places / submits / confirms, `SW[3:0]` sets 4-bit quiz answer (XOR-combined with clicked visual switches).
 
 ## Outputs
-- VGA 640x480@60: Deep navy Block Blast arcade UI with 3D beveled tiles, floating full-size dragged block + crisp arrow cursor, centered tray shapes, pixel-art Professor/Bomb/Trophy/Ice/Blast sprites, journey progress bar, move/ice/rotation bars, visual quiz switches + submit button, and Professor WIN screen.
+- VGA 640x480@60 (branch `feature/exam-theme`: exam-paper look, same layout): Deep navy Block Blast arcade UI with 3D beveled tiles, floating full-size dragged block + crisp arrow cursor, centered tray shapes, pixel-art Professor/Bomb/Trophy/Ice/Blast sprites, journey progress bar, move/ice/rotation bars, visual quiz switches + submit button, and Professor WIN screen.
 - 7-seg (active low, AN[7] leftmost -> AN[0] rightmost): digits 7-6 move timer (`--` in F), digit 5 grade letter (F,d,C,b,A), digit 4 bomb countdown (blank if inactive), digits 3-0 score.
 - LED[4:0]: grade progress (F->A). LED[7:5]: unused tray slots. LED[12:8]: live button press indicators. LED[13]: ice on board. LED[14]: bomb active. LED[15]: on=GAME OVER, blinking=WIN.
 - RGB LED LD16 (`LED16_R`): blinks red when bomb has <= 2 moves left.

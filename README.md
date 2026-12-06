@@ -4,7 +4,8 @@ Single-player 8x8 Block-Blast-style grade-climbing puzzle in Verilog-2001 target
 
 ## Features
 - **Grade Progression (F -> D -> C -> B -> A -> WIN at 2000 pts):** Journey bar to the Professor on VGA + `LED[4:0]`.
-- **Block Blast 3D Graphics:** 2-stage pipelined VGA renderer backed by BRAM ROMs (`rtl/ui_text_rom.mem`, `rtl/sprite_rom.mem`), bold `6x11` font (`rtl/font_rom.v`), 3D beveled jewel tiles, centered tray shapes, icy crystal overlays, bomb sprite with live countdown digit, visual `SW[3:0]` quiz switches, and Professor + Trophy WIN screen.
+- **Exam-paper theme (branch `feature/exam-theme`):** papers on a wooden desk, ink text, red-pen marks, sticky-note blocks on a graph-paper board, report card / cheat sheet panels, "+40 GREAT!" score slip on line clears. Same layout and controls as before.
+- **Block Blast 3D Graphics (original look, `main`):** 2-stage pipelined VGA renderer backed by BRAM ROMs (`rtl/ui_text_rom.mem`, `rtl/sprite_rom.mem`), bold `6x11` font (`rtl/font_rom.v`), 3D beveled jewel tiles, centered tray shapes, icy crystal overlays, bomb sprite with live countdown digit, visual `SW[3:0]` quiz switches, and Professor + Trophy WIN screen.
 - **Hazards & Stretch Goals:**
   - Grade D/B/A: 20s move timer (`-20` timeout penalty, clamped to grade floor) + 40s Freeze (3 random cells via TDM 64-step `freeze_ctrl`, melting re-runs line clear).
   - Grade C/B/A: Bomb (8-move countdown; clear line to defuse `+50`; explode at 0 clears row/col and opens 15s Logic Quiz for `+30` or grade demotion).

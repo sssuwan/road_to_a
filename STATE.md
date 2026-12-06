@@ -1,5 +1,9 @@
 # STATE.md
 
+> Branch `feature/exam-theme` (2026-12-06, on top of `feature/helpers-autoplay`): new "exam paper / report card" look (renderer.v + ui_text_rom only, no gameplay or hit-box change), line-clear score slip, move-timer bar blinks red at <= 5 s.
+> Verified this session: Icarus 26/26 tb PASS, Verilator simulator + Icarus frame dumps reviewed for every screen.
+> NOT VERIFIED: Vivado timing/LUTs for the new renderer and the real monitor colors.
+
 > Branch `feature/helpers-autoplay` (2026-12-06): SHUFFLE/HAMMER helpers, S_STUCK prompt, grade info cards, Ice 2, SW7 auto play.
 > Verified this session: Icarus 26/26 tb PASS (24 old + `tb_helpers`, `tb_ice2`), Verilator simulator screenshots.
 > NOT VERIFIED: Vivado synthesis/implementation (timing, latches, BRAM) and the real board.
