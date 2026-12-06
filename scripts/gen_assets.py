@@ -785,6 +785,93 @@ def gen_font_rom():
 # 2. UI Static Text ROM (5 screens x 30 rows x 80 cols)
 #    Screen groups: 0=PLAY, 1=START, 2=QUIZ, 3=OVER, 4=WIN
 # ---------------------------------------------------------------------------
+# "No moves" box over the board (state 23), max 32 characters per line, centered
+STUCK_TEXT = [
+    "NO BLOCK FITS ANYWHERE!",
+    "",
+    "R / SW9 / SHUF BUTTON = SHUFFLE",
+    "H / SW8 / HAMR BUTTON = HAMMER",
+    "BTNC / SPACE = GIVE UP",
+]
+
+# Info cards shown when a new grade starts (state 19), max 52 characters per line, 16 lines
+_CTA = "            CLICK / SPACE / BTNC TO CONTINUE"
+INFO_TEXT = [
+    [   # grade D
+        "YOU REACHED 150 POINTS. FROM NOW ON:",
+        "",
+        "1. MOVE TIMER (20 S)",
+        "   PLACE A BLOCK BEFORE THE TIMER RUNS OUT,",
+        "   OR LOSE 20 POINTS. WATCH THE GREEN BAR.",
+        "",
+        "2. ICE",
+        "   AFTER 5 MOVES, 3 BLOCKS FREEZE FOR 40 S.",
+        "   A ROW OR COLUMN WITH ICE CANNOT CLEAR.",
+        "   TIP: BUILD AROUND IT UNTIL IT MELTS.",
+        "",
+        "HELPERS: SHUFFLE (R / SW9)   HAMMER (H / SW8)",
+        "   CLEAR 2 LINES AT ONCE  = +1 SHUFFLE",
+        "   DEFUSE A BOMB          = +1 HAMMER   (MAX 3)",
+        "",
+        _CTA,
+    ],
+    [   # grade C
+        "YOU REACHED 400 POINTS. FROM NOW ON:",
+        "",
+        "BOMB",
+        "   A BOMB SITS ON THE BOARD AND COUNTS DOWN",
+        "   BY 1 EVERY MOVE, STARTING AT 8.",
+        "   CLEAR ITS ROW OR COLUMN TO DEFUSE IT: +50",
+        "   AND +1 HAMMER.",
+        "",
+        "IF IT REACHES 0 IT EXPLODES:",
+        "   ITS ROW AND COLUMN ARE DESTROYED,",
+        "   THEN A LOGIC QUIZ APPEARS (15 S).",
+        "   RIGHT: +30.  WRONG OR TOO LATE: DOWN 1 GRADE.",
+        "",
+        "NO ICE IN GRADE C. THE MOVE TIMER STAYS ON.",
+        "",
+        _CTA,
+    ],
+    [   # grade B
+        "YOU REACHED 750 POINTS. FROM NOW ON:",
+        "",
+        "ICE + BOMB + MOVE TIMER, ALL TOGETHER.",
+        "",
+        "NEW: ICE 2 (THICK ICE WITH A DOUBLE FRAME)",
+        "   1 OF THE 3 FROZEN CELLS IS ICE 2.",
+        "   IT DOES NOT BLOCK ITS LINE, BUT IT NEEDS",
+        "   2 CLEARS: THE 1ST CRACKS IT, THE 2ND REMOVES IT.",
+        "   ICE 2 NEVER MELTS. THE HAMMER BREAKS IT.",
+        "",
+        "TIP: DEFUSE THE BOMB FIRST -",
+        "   ICE CAN BLOCK THE BOMB LINE.",
+        "",
+        "",
+        "",
+        _CTA,
+    ],
+    [   # grade A
+        "YOU REACHED 1200 POINTS. THE LAST GRADE:",
+        "",
+        "NONSTOP BOMBS",
+        "   A NEW BOMB APPEARS AS SOON AS THE LAST ENDS.",
+        "",
+        "BOARD ROTATION",
+        "   EVERY 40 S THE BOARD TURNS 90 DEGREES.",
+        "   THE FRAME FLASHES 3 S BEFORE IT TURNS.",
+        "",
+        "ICE, ICE 2 AND THE MOVE TIMER STAY ON.",
+        "",
+        "REACH 2000 POINTS TO MEET THE PROFESSOR",
+        "   AND GET YOUR A!",
+        "",
+        "",
+        _CTA,
+    ],
+]
+
+
 def gen_ui_text_rom():
     grids = [[[' ' for _ in range(80)] for _ in range(30)] for _ in range(5)]
 
@@ -840,11 +927,12 @@ def gen_ui_text_rom():
     center(1, 8,  "A GRADE-CLIMBING BLOCK PUZZLE")
     center(1, 10, "START GRADE:   (SW15-11)")
     center(1, 12, "F  >  D  >  C  >  B  >  A  >  PROF")
-    put(1, 14, 21, "MOUSE DRAG : DRAG BLOCK TO BOARD")
-    put(1, 15, 21, "USB KEYBD  : WASD/ARROWS SPACE 1-3")
-    put(1, 16, 21, "BTN/SW1-0  : BACKUP MOVE AND TRAY")
-    put(1, 17, 21, "SW[15:11]  : DEMO CHEAT F TO A")
-    put(1, 18, 21, "SW[10]     : MUTE AUDIO SFX")
+    put(1, 13, 21, "MOUSE DRAG : DRAG BLOCK TO BOARD")
+    put(1, 14, 21, "USB KEYBD  : WASD/ARROWS SPACE 1-3")
+    put(1, 15, 21, "BTN/SW1-0  : BACKUP MOVE AND TRAY")
+    put(1, 16, 21, "SW[15:11]  : DEMO CHEAT F TO A")
+    put(1, 17, 21, "SW9 / SW8  : SHUFFLE / HAMMER (R / H)")
+    put(1, 18, 21, "SW7 / SW10 : AUTO PLAY / MUTE AUDIO")
     put(1, 19, 21, "CPU RESET  : RESTART GAME")
     center(1, 21, "CLICK / SPACE / BTNC TO PLAY!")
     center(1, 24, "USB J5: WAIT...  ")
@@ -868,17 +956,31 @@ def gen_ui_text_rom():
     center(4, 20, "PRESS BTNC TO CONTINUE")
 
     # Emit rtl/ui_text_rom.mem (padded to 16384 for clean BRAM inference)
+    #   0..11999      5 screens x 30 rows x 80 cols
+    #   12000..12255  "no moves" box (state 23): 4 rows x 64 (32 cols used), see STUCK_TEXT
+    #   12288..16383  info cards for grades D, C, B, A (state 19): 16 rows x 64 (52 cols used), see INFO_TEXT
+    rom = [0x20] * 16384
+    for s in range(5):
+        for r in range(30):
+            for c in range(80):
+                rom[s * 2400 + r * 80 + c] = ord(grids[s][r][c])
+    for r, line in enumerate(STUCK_TEXT):
+        assert len(line) <= 32, line
+        line = line.center(32)
+        for c, ch in enumerate(line):
+            rom[12000 + r * 64 + c] = ord(ch)
+    for g, card in enumerate(INFO_TEXT):
+        assert len(card) <= 16
+        for r, line in enumerate(card):
+            assert len(line) <= 52, line
+            for c, ch in enumerate(line):
+                assert ch in GLYPHS_6X11, (ch, line)
+                rom[12288 + g * 1024 + r * 64 + c] = ord(ch)
     out = os.path.join(RTL, "ui_text_rom.mem")
     with open(out, "w") as f:
-        total = 0
-        for s in range(5):
-            for r in range(30):
-                for c in range(80):
-                    f.write("%02X\n" % ord(grids[s][r][c]))
-                    total += 1
-        while total < 16384:
-            f.write("20\n")
-            total += 1
+        for v in rom:
+            f.write("%02X\n" % v)
+    total = len(rom)
     print("wrote", out, "entries=", total)
 
 

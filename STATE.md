@@ -1,5 +1,10 @@
 # STATE.md
 
+> Branch `feature/helpers-autoplay` (2026-12-06): SHUFFLE/HAMMER helpers, S_STUCK prompt, grade info cards, Ice 2, SW7 auto play.
+> Verified this session: Icarus 26/26 tb PASS (24 old + `tb_helpers`, `tb_ice2`), Verilator simulator screenshots.
+> NOT VERIFIED: Vivado synthesis/implementation (timing, latches, BRAM) and the real board.
+> NEXT STEP (branch): run the 2-phase Vivado build, check WNS >= 0 and 0 latches, flash, try SW7/SW8/SW9 + R/H.
+
 - Updated: 2026-12-04 (`ps2_hid` Digilent RX/TX alignment, BAT 1.5s, no-timeout-KBD-lock, `J5:` live debug telemetry)
 - Phase: BUILT & SIM-VERIFIED (`build/top.bit` ready; waiting for board reconnect to flash)
 - Last completed:

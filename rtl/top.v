@@ -78,6 +78,10 @@ module top (
     wire [1:0] gc_drag_slot;
     wire [3:0] gc_tray0, gc_tray1, gc_tray2;
     wire [63:0] gc_fx_mask, pred_clear_mask;
+    wire gc_scan_active, gc_clear_custom;
+    wire [1:0] gc_shuf_cnt, gc_ham_cnt;
+    wire [4:0] pred_n;
+    wire [63:0] ice2;
     wire [4:0]  gc_fx_phase;
     wire [1:0]  gc_cut_mode;
     wire [2:0]  gc_cut_old_grade, gc_cut_new_grade;
@@ -130,6 +134,7 @@ module top (
     wire kbd_slot_set, kbd_cycle_slot;
     wire [1:0] kbd_slot_val;
     wire [3:0] kbd_quiz_toggle;
+    wire kbd_shuffle, kbd_hammer;
 
     ps2_hid u_hid(
         .clk(clk), .rst_n(rst_n),
@@ -144,8 +149,19 @@ module top (
         .right_press(mouse_right_press),
         .kbd_up(kbd_up), .kbd_down(kbd_down), .kbd_left(kbd_left), .kbd_right(kbd_right),
         .kbd_confirm(kbd_confirm), .kbd_slot_set(kbd_slot_set), .kbd_slot_val(kbd_slot_val),
-        .kbd_cycle_slot(kbd_cycle_slot), .kbd_quiz_toggle(kbd_quiz_toggle)
+        .kbd_cycle_slot(kbd_cycle_slot), .kbd_quiz_toggle(kbd_quiz_toggle),
+        .kbd_shuffle(kbd_shuffle), .kbd_hammer(kbd_hammer)
     );
+
+    // Helpers and auto play: SW9 = SHUFFLE, SW8 = HAMMER (on the rising edge), SW7 = auto play
+    reg [1:0] help_sw_prev = 2'b00;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) help_sw_prev <= 2'b00;
+        else help_sw_prev <= sw_s1[9:8];
+    end
+    wire shuffle_req = (sw_s1[9] & ~help_sw_prev[1]) | kbd_shuffle;
+    wire hammer_req  = (sw_s1[8] & ~help_sw_prev[0]) | kbd_hammer;
+    wire auto_on     = sw_s1[7];
 
     reg [20:0] hid_rx_flash = 21'd0;
     always @(posedge clk or negedge vga_rst_n) begin
@@ -236,27 +252,34 @@ module top (
 
     line_clear u_pred_lc(
         .occupied(occupied | (ghost_fits ? ghost_mask : 64'd0)), .ice(ice),
-        .clear_mask(pred_clear_mask), .n(), .blocked_by_ice()
+        .clear_mask(pred_clear_mask), .n(pred_n), .blocked_by_ice()
     );
+    wire pred_bomb = bomb_active && pred_clear_mask[bomb_pos];
 
-    wire [63:0] board_clear_mask = (gc_state == 5'd0) ? gc_clear_mask_out : line_mask;
+    // new game / hammer use the controller's own mask and remove cells completely
+    wire [63:0] board_clear_mask = gc_clear_custom ? gc_clear_mask_out : line_mask;
+    // From grade B, one of the 3 cells picked by freeze_ctrl becomes Ice 2 (needs two line clears)
+    wire [63:0] fz_low   = freeze_mask & (~freeze_mask + 64'd1);
+    wire        ice2_on  = (grade >= 3'd3);
+    wire [63:0] ice1_set = ice2_on ? (freeze_mask & ~fz_low) : freeze_mask;
+    wire [63:0] ice2_set = ice2_on ? fz_low : 64'd0;
     board_reg u_board(
         .clk(clk), .rst_n(rst_n),
         .place_en(gc_place_en), .place_mask(ghost_mask), .place_color(gc_place_color),
-        .clear_en(gc_clear_en), .clear_mask(board_clear_mask),
-        .melt_en(gc_melt_en), .ice_set_en(gc_ice_set_en), .ice_mask(freeze_mask),
+        .clear_en(gc_clear_en), .clear_mask(board_clear_mask), .clear_force(gc_clear_custom),
+        .melt_en(gc_melt_en), .ice_set_en(gc_ice_set_en), .ice_mask(ice1_set), .ice2_mask(ice2_set),
         .explode_en(gc_explode_en), .explode_row(bomb_pos[5:3]), .explode_col(bomb_pos[2:0]),
         .rotate_en(gc_rotate_en),
-        .occupied(occupied), .color(cell_color), .ice(ice)
+        .occupied(occupied), .color(cell_color), .ice(ice), .ice2(ice2)
     );
 
     shape_rom u_s0(.idx(gc_tray0), .mask(tray_mask0), .color(tray_col0), .width(tray_w0), .height(tray_h0));
     shape_rom u_s1(.idx(gc_tray1), .mask(tray_mask1), .color(tray_col1), .width(tray_w1), .height(tray_h1));
     shape_rom u_s2(.idx(gc_tray2), .mask(tray_mask2), .color(tray_col2), .width(tray_w2), .height(tray_h2));
 
-    wire [1:0] pc_sel = (gc_state == 5'd10) ? gc_check_slot : gc_sel_idx;
-    wire [2:0] pc_col = (gc_state == 5'd10) ? gc_check_col : gc_cursor_col;
-    wire [2:0] pc_row = (gc_state == 5'd10) ? gc_check_row : gc_cursor_row;
+    wire [1:0] pc_sel = gc_scan_active ? gc_check_slot : gc_sel_idx;
+    wire [2:0] pc_col = gc_scan_active ? gc_check_col : gc_cursor_col;
+    wire [2:0] pc_row = gc_scan_active ? gc_check_row : gc_cursor_row;
     wire [3:0] pc_idx = (pc_sel == 2'd0) ? gc_tray0 : (pc_sel == 2'd1) ? gc_tray1 : gc_tray2;
     wire [2:0]  pc_w, pc_h;
     shape_rom u_sel(.idx(pc_idx), .mask(pc_mask), .color(pc_color), .width(pc_w), .height(pc_h));
@@ -293,7 +316,8 @@ module top (
                 quiz_mouse_xor <= quiz_mouse_xor ^ kbd_quiz_toggle;
         end
     end
-    wire [3:0] eff_qans = sw_s1[3:0] ^ quiz_mouse_xor;
+    // auto play answers the quiz correctly
+    wire [3:0] eff_qans = auto_on ? qresult : (sw_s1[3:0] ^ quiz_mouse_xor);
 
     wire eff_u = pulse[0] | kbd_up;
     wire eff_l = pulse[1] | kbd_left;
@@ -310,7 +334,8 @@ module top (
 
     game_ctrl #(
         .CLEAR_FX_CYCLES(11_000_000),
-        .CUTSCENE_CYCLES(55_000_000)
+        .CUTSCENE_CYCLES(55_000_000),
+        .AUTO_CYCLES(12_500_000)
     ) u_gc(
         .clk(clk), .rst_n(rst_n), .tick(tick),
         .pulse_u(eff_u), .pulse_d(eff_d), .pulse_l(eff_l), .pulse_r(eff_r), .pulse_c(eff_c),
@@ -328,6 +353,10 @@ module top (
         .quiz_correct(quiz_correct), .quiz_wrong(quiz_wrong), .quiz_timeout(quiz_timeout),
         .move_zero(move_zero), .ice_zero(ice_zero), .rot_zero(rot_zero),
         .score(score), .grade(grade), .rand(rnd),
+        .shuffle_req(shuffle_req), .hammer_req(hammer_req), .auto_on(auto_on),
+        .pred_n(pred_n), .pred_bomb(pred_bomb),
+        .scan_active(gc_scan_active), .clear_custom(gc_clear_custom),
+        .shuf_cnt(gc_shuf_cnt), .ham_cnt(gc_ham_cnt),
         .state(gc_state), .cursor_col(gc_cursor_col), .cursor_row(gc_cursor_row),
         .slot_used(gc_slot_used), .sel_idx(gc_sel_idx),
         .dragging(gc_dragging), .drag_slot(gc_drag_slot),
@@ -366,7 +395,8 @@ module top (
     renderer u_render(
         .clk(clk), .rst_n(vga_rst_n), .x(vx), .y(vy), .hs_in(hs), .vs_in(vs), .video_on(video_on),
         .screen(gc_state), .anim_cnt(blink[24:19]),
-        .occupied(occupied), .color(cell_color), .ice(ice),
+        .occupied(occupied), .color(cell_color), .ice(ice), .ice2(ice2),
+        .shuf_cnt(gc_shuf_cnt), .ham_cnt(gc_ham_cnt), .auto_on(auto_on),
         .ghost_mask(ghost_mask), .ghost_fits(ghost_fits), .ice_blocking(ice_blocking),
         .bomb_active(bomb_active), .bomb_pos(bomb_pos), .bomb_count(bomb_count),
         .sel_sw(gc_sel_idx), .slot_used(gc_slot_used),

@@ -42,7 +42,9 @@ module ps2_hid #(
     output reg  kbd_slot_set,     // Keys 1/2/3 -> kbd_slot_val
     output reg  [1:0] kbd_slot_val,
     output reg  kbd_cycle_slot,   // Q / E / Tab
-    output reg  [3:0] kbd_quiz_toggle // Z/X/C/V -> toggle quiz answer bits [3:0]
+    output reg  [3:0] kbd_quiz_toggle, // Z/X/C/V -> toggle quiz answer bits [3:0]
+    output reg  kbd_shuffle,      // R -> SHUFFLE helper
+    output reg  kbd_hammer        // H -> HAMMER helper
 );
     localparam [1:0] DEV_NONE = 2'd0, DEV_MOUSE = 2'd1, DEV_KBD = 2'd2;
 
@@ -337,6 +339,7 @@ module ps2_hid #(
     reg        is_ext;
     reg        confirm_held;
     reg [3:0]  quiz_held;
+    reg [1:0] help_held;   // R / H held (ignore typematic repeat)
     reg [21:0] quiet_cnt;
 
     assign dbg_mgr_st = mgr_st;
@@ -364,6 +367,7 @@ module ps2_hid #(
             is_ext          <= 1'b0;
             confirm_held    <= 1'b0;
             quiz_held       <= 4'd0;
+            help_held       <= 2'd0;
             quiet_cnt       <= 22'd0;
             mouse_x         <= 10'd320;
             mouse_y         <= 10'd240;
@@ -381,6 +385,8 @@ module ps2_hid #(
             kbd_slot_val    <= 2'd0;
             kbd_cycle_slot  <= 1'b0;
             kbd_quiz_toggle <= 4'd0;
+            kbd_shuffle     <= 1'b0;
+            kbd_hammer      <= 1'b0;
         end else begin
             tx_req          <= 1'b0;
             if (rx_valid) begin
@@ -398,6 +404,8 @@ module ps2_hid #(
             kbd_slot_set    <= 1'b0;
             kbd_cycle_slot  <= 1'b0;
             kbd_quiz_toggle <= 4'd0;
+            kbd_shuffle     <= 1'b0;
+            kbd_hammer      <= 1'b0;
 
             case (mgr_st)
                 M_LISTEN: begin
@@ -701,6 +709,8 @@ module ps2_hid #(
                                     if (rx_byte == 8'h22) quiz_held[2] <= 1'b0;
                                     if (rx_byte == 8'h21) quiz_held[1] <= 1'b0;
                                     if (rx_byte == 8'h2A) quiz_held[0] <= 1'b0;
+                                    if (rx_byte == 8'h2D) help_held[0] <= 1'b0;
+                                    if (rx_byte == 8'h33) help_held[1] <= 1'b0;
                                 end else begin
                                     if (is_ext) begin
                                         case (rx_byte)
@@ -721,6 +731,8 @@ module ps2_hid #(
                                             8'h1E: begin kbd_slot_set <= 1'b1; kbd_slot_val <= 2'd1; end // '2'
                                             8'h26: begin kbd_slot_set <= 1'b1; kbd_slot_val <= 2'd2; end // '3'
                                             8'h15, 8'h24, 8'h0D: kbd_cycle_slot <= 1'b1; // Q / E / Tab
+                                            8'h2D: if (!help_held[0]) begin kbd_shuffle <= 1'b1; help_held[0] <= 1'b1; end // R -> SHUFFLE
+                                            8'h33: if (!help_held[1]) begin kbd_hammer  <= 1'b1; help_held[1] <= 1'b1; end // H -> HAMMER
                                             8'h1A: if (!quiz_held[3]) begin kbd_quiz_toggle[3] <= 1'b1; quiz_held[3] <= 1'b1; end // Z -> SW3
                                             8'h22: if (!quiz_held[2]) begin kbd_quiz_toggle[2] <= 1'b1; quiz_held[2] <= 1'b1; end // X -> SW2
                                             8'h21: if (!quiz_held[1]) begin kbd_quiz_toggle[1] <= 1'b1; quiz_held[1] <= 1'b1; end // C -> SW1

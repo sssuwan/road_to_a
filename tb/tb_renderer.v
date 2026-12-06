@@ -35,7 +35,8 @@ module tb_renderer;
     renderer dut(
         .clk(clk), .rst_n(rst_n), .x(x), .y(y), .hs_in(hs_in), .vs_in(vs_in), .video_on(video_on),
         .screen(screen), .anim_cnt(anim_cnt),
-        .occupied(occupied), .color(color), .ice(ice),
+        .occupied(occupied), .color(color), .ice(ice), .ice2(64'd0),
+        .shuf_cnt(2'd1), .ham_cnt(2'd1), .auto_on(1'b0),
         .ghost_mask(ghost_mask), .ghost_fits(ghost_fits), .ice_blocking(ice_blocking),
         .bomb_active(bomb_active), .bomb_pos(bomb_pos), .bomb_count(bomb_count),
         .sel_sw(sel_sw), .slot_used(slot_used), .cursor_col(cursor_col), .cursor_row(cursor_row),

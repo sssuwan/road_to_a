@@ -20,6 +20,8 @@ module tb_ps2_hid;
     wire kbd_slot_set, kbd_cycle_slot;
     wire [1:0] kbd_slot_val;
     wire [3:0] kbd_quiz_toggle;
+    wire kbd_shuffle, kbd_hammer;
+    integer n_shuf = 0, n_ham = 0;
 
     ps2_hid #(
         .LISTEN_CYCLES(40),
@@ -43,7 +45,8 @@ module tb_ps2_hid;
         .left_press(left_press), .left_release(left_release), .right_press(right_press),
         .kbd_up(kbd_up), .kbd_down(kbd_down), .kbd_left(kbd_left), .kbd_right(kbd_right),
         .kbd_confirm(kbd_confirm), .kbd_slot_set(kbd_slot_set), .kbd_slot_val(kbd_slot_val),
-        .kbd_cycle_slot(kbd_cycle_slot), .kbd_quiz_toggle(kbd_quiz_toggle)
+        .kbd_cycle_slot(kbd_cycle_slot), .kbd_quiz_toggle(kbd_quiz_toggle),
+        .kbd_shuffle(kbd_shuffle), .kbd_hammer(kbd_hammer)
     );
 
     always #20 clk = ~clk; // 25 MHz
@@ -67,6 +70,8 @@ module tb_ps2_hid;
         if (kbd_slot_set) begin seen_slot <= 1'b1; last_slot <= kbd_slot_val; end
         if (kbd_cycle_slot) seen_cyc <= 1'b1;
         seen_quiz <= seen_quiz | kbd_quiz_toggle;
+        if (kbd_shuffle) n_shuf = n_shuf + 1;
+        if (kbd_hammer)  n_ham  = n_ham + 1;
     end
 
     task recv_host_cmd;
@@ -189,7 +194,16 @@ module tb_ps2_hid;
         dev_send_byte(8'h1E); // '2' -> slot 1
         dev_send_byte(8'h0D); // Tab -> cycle slot
         dev_send_byte(8'h1A); // Z -> quiz bit 3
+        // R held (typematic repeat counts once), released, pressed again; H once
+        dev_send_byte(8'h2D); dev_send_byte(8'h2D);
+        dev_send_byte(8'hF0); dev_send_byte(8'h2D);
+        dev_send_byte(8'h2D); dev_send_byte(8'hF0); dev_send_byte(8'h2D);
+        dev_send_byte(8'h33); dev_send_byte(8'hF0); dev_send_byte(8'h33);
         repeat (10) @(posedge clk);
+        if (n_shuf != 2 || n_ham != 1) begin
+            $display("FAIL ps2_hid: helper keys shuffle=%0d (exp 2) hammer=%0d (exp 1)", n_shuf, n_ham);
+            fail = 1;
+        end
         if (!seen_u || !seen_d || !seen_l || !seen_r || !seen_conf || !seen_slot || last_slot !== 2'd1 || !seen_cyc || seen_quiz !== 4'b1000) begin
             $display("FAIL ps2_hid: kbd flags u=%b d=%b l=%b r=%b c=%b sl=%b/%0d cyc=%b q=%b",
                      seen_u, seen_d, seen_l, seen_r, seen_conf, seen_slot, last_slot, seen_cyc, seen_quiz);

@@ -11,6 +11,10 @@ module renderer (
     input  wire [63:0] occupied,
     input  wire [191:0] color,
     input  wire [63:0] ice,
+    input  wire [63:0] ice2,
+    input  wire [1:0] shuf_cnt,
+    input  wire [1:0] ham_cnt,
+    input  wire auto_on,
     input  wire [63:0] ghost_mask,
     input  wire ghost_fits,
     input  wire ice_blocking,
@@ -91,7 +95,26 @@ module renderer (
                             (scr_grp_w == 3'd1) ? 14'd2400 :
                             (scr_grp_w == 3'd2) ? 14'd4800 :
                             (scr_grp_w == 3'd3) ? 14'd7200 : 14'd9600;
-    wire [13:0] text_addr0 = scr_base0 + ({9'd0, cr0} << 6) + ({9'd0, cr0} << 4) + {7'd0, cc0};
+    wire [13:0] play_addr0 = scr_base0 + ({9'd0, cr0} << 6) + ({9'd0, cr0} << 4) + {7'd0, cc0};
+
+    // Info card (state 19): "new at this grade" text, ROM 12288 + (grade-1)*1024 + row*64 + col
+    // Stuck box (state 23): "no moves" text, ROM 12000 + row*64 + col   (both written by gen_assets.py)
+    wire is_info0     = (screen == 5'd19) && (grade != 3'd0);
+    wire is_stuck0    = (screen == 5'd23);
+    wire in_info_card0 = is_info0 && (x >= 10'd90 && x <= 10'd549 && y >= 10'd58 && y <= 10'd421);
+    wire in_info_txt0  = is_info0 && (cr0 >= 5'd7 && cr0 <= 5'd22 && cc0 >= 7'd14 && cc0 <= 7'd65);
+    wire in_stuck_box0 = is_stuck0 && (x >= 10'd180 && x <= 10'd459 && y >= 10'd128 && y <= 10'd239);
+    wire in_stuck_txt0 = is_stuck0 && (cr0 >= 5'd9 && cr0 <= 5'd13 && cc0 >= 7'd24 && cc0 <= 7'd55);
+    wire [4:0]  info_r0 = cr0 - 5'd7;
+    wire [6:0]  info_c0 = cc0 - 7'd14;
+    wire [2:0]  info_g0 = grade - 3'd1;
+    wire [4:0]  stuck_r0 = cr0 - 5'd9;
+    wire [6:0]  stuck_c0 = cc0 - 7'd24;
+    wire [13:0] text_addr0 = in_info_txt0  ? (14'd12288 + {2'd0, info_g0[1:0], 10'd0} + {5'd0, info_r0[3:0], 6'd0} + {8'd0, info_c0[5:0]}) :
+                             in_info_card0 ? 14'd12351 :                       // a space (col 63 is never used)
+                             in_stuck_txt0 ? (14'd12000 + {5'd0, stuck_r0[2:0], 6'd0} + {8'd0, stuck_c0[5:0]}) :
+                             play_addr0;
+    wire no_spr0 = in_info_card0 || in_stuck_box0;
 
     // Sprite address mux (Stage 0)
     wire is_cut0 = (screen == 5'd18) && (cut_mode != 2'd0);
@@ -103,12 +126,12 @@ module renderer (
     wire [5:0] cell_id0 = {brow0, bcol0};
     wire [4:0] cx0 = x[4:0];
     wire [4:0] cy0 = y[4:0];
-    wire in_bbomb0 = (scr_grp_w == 3'd0) && !in_cut_card0 && in_board0 && bomb_active && (cell_id0 == bomb_pos) &&
+    wire in_bbomb0 = (scr_grp_w == 3'd0) && !in_cut_card0 && !no_spr0 && in_board0 && bomb_active && (cell_id0 == bomb_pos) &&
                      (cx0 >= 5'd4 && cx0 < 5'd28 && cy0 >= 5'd4 && cy0 < 5'd28);
 
     wire in_trophy_top0 = (scr_grp_w == 3'd0) && (x >= 10'd16 && x < 10'd40 && y >= 10'd14 && y < 10'd38);
     wire in_prof_top0   = (scr_grp_w == 3'd0) && (x >= 10'd546 && x < 10'd570 && y >= 10'd14 && y < 10'd38);
-    wire in_leg_bomb0   = (scr_grp_w == 3'd0) && !in_cut_card0 && (x >= 10'd472 && x < 10'd496 && y >= 10'd128 && y < 10'd152);
+    wire in_leg_bomb0   = (scr_grp_w == 3'd0) && !in_cut_card0 && !no_spr0 && (x >= 10'd472 && x < 10'd496 && y >= 10'd128 && y < 10'd152);
     wire in_blast_quiz0 = (scr_grp_w == 3'd2) && (y >= 10'd94 && y < 10'd118) &&
                           ((x >= 10'd120 && x < 10'd144) || (x >= 10'd496 && x < 10'd520));
     wire in_prof_win0   = (scr_grp_w == 3'd4) && (x >= 10'd132 && x < 10'd196 && y >= 10'd196 && y < 10'd260);
@@ -117,9 +140,9 @@ module renderer (
     // Idle corner mascots on PLAY (bottom-left Goose 64x64, bottom-right PPeem 64x64)
     wire [9:0] y_cg0 = 10'd380 + (anim_cnt[5] ? 10'd2 : 10'd0);
     wire [9:0] y_cp0 = 10'd380 + (anim_cnt[5] ? 10'd0 : 10'd2);
-    wire in_corner_goose0 = (scr_grp_w == 3'd0) && !(is_cut0 && cut_mode == 2'd1) &&
+    wire in_corner_goose0 = (scr_grp_w == 3'd0) && !(is_cut0 && cut_mode == 2'd1) && !no_spr0 &&
                             (x >= 10'd40 && x < 10'd104 && y >= y_cg0 && y < y_cg0 + 10'd64);
-    wire in_corner_ppeem0 = (scr_grp_w == 3'd0) && !(is_cut0 && cut_mode == 2'd2) &&
+    wire in_corner_ppeem0 = (scr_grp_w == 3'd0) && !(is_cut0 && cut_mode == 2'd2) && !no_spr0 &&
                             (x >= 10'd532 && x < 10'd596 && y >= y_cp0 && y < y_cp0 + 10'd64);
 
     // Center Cutscene hero & weapon sprites
@@ -436,6 +459,26 @@ module renderer (
     wire in_cut_mask1 = is_cut1 && (x1 >= 10'd118 && x1 <= 10'd519 && y1 >= 10'd70 && y1 <= 10'd403);
 
     wire has_ice = (|ice);
+    wire is_info1      = (screen == 5'd19) && (grade != 3'd0);
+    wire is_stuck1     = (screen == 5'd23);
+    wire is_hammer1    = (screen == 5'd21);
+    wire in_info_card1 = is_info1 && (x1 >= 10'd90 && x1 <= 10'd549 && y1 >= 10'd58 && y1 <= 10'd421);
+    wire in_stuck_box1 = is_stuck1 && (x1 >= 10'd180 && x1 <= 10'd459 && y1 >= 10'd128 && y1 <= 10'd239);
+    wire in_stuck_txt1 = is_stuck1 && (cr1 >= 5'd9 && cr1 <= 5'd13 && cc1 >= 7'd24 && cc1 <= 7'd55);
+    // helper buttons in the STATUS panel (hit boxes in game_ctrl.v)
+    wire in_hbtn_s = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd20, 10'd284, 10'd91, 10'd309, 4'd4);
+    wire in_hbtn_h = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd96, 10'd284, 10'd167, 10'd309, 4'd4);
+    wire hbtn_s_bd = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd20, 10'd284, 10'd91, 10'd309, 4'd4, 3'd2);
+    wire hbtn_h_bd = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd96, 10'd284, 10'd167, 10'd309, 4'd4, 3'd2);
+
+    // short fixed strings (index 0 = first character)
+    localparam [8*20-1:0] STR_HAMMER = "HAMMER: PICK A CELL ";
+    localparam [8*20-1:0] STR_STUCK  = "STUCK! USE A HELPER ";
+    localparam [8*20-1:0] STR_AUTO   = "AUTO PLAY ON (SW7)  ";
+    localparam [8*20-1:0] STR_INFO   = "GRADE ?  NEW RULES! ";
+    function [7:0] str20; input [8*20-1:0] str; input [4:0] i;
+        begin str20 = str[8*(19 - i) +: 8]; end
+    endfunction
     wire rot_warn = (scr1 == 3'd0) && (grade == 3'd4) && (rot_time <= 6'd3) && (rot_time != 6'd0);
 
     function [7:0] ahex; input [3:0] d;
@@ -777,8 +820,31 @@ module renderer (
         endcase
     end
 
+    // Helper counters, hammer / stuck messages, auto play label, info card and stuck box text
+    reg [7:0] txt_ch;
+    always @(*) begin
+        txt_ch = dyn_ch;
+        if (scr1 == 3'd0) begin
+            if (cr1 == 5'd18) begin
+                case (cc1)
+                    7'd4:  txt_ch = 8'h53; 7'd5: txt_ch = 8'h48; 7'd6: txt_ch = 8'h55; 7'd7: txt_ch = 8'h46; // SHUF
+                    7'd8:  txt_ch = 8'h3A; 7'd9: txt_ch = {6'd12, shuf_cnt};                                // :n
+                    7'd13: txt_ch = 8'h48; 7'd14: txt_ch = 8'h41; 7'd15: txt_ch = 8'h4D; 7'd16: txt_ch = 8'h52; // HAMR
+                    7'd17: txt_ch = 8'h3A; 7'd18: txt_ch = {6'd12, ham_cnt};
+                    default: ;
+                endcase
+            end
+            if (cr1 == 5'd17 && cc1 >= 7'd3 && cc1 <= 7'd21 && (is_hammer1 || is_stuck1))
+                txt_ch = str20(is_hammer1 ? STR_HAMMER : STR_STUCK, cc1 - 7'd3);
+            if (cr1 == 5'd22 && cc1 >= 7'd2 && cc1 <= 7'd19 && auto_on)
+                txt_ch = str20(STR_AUTO, cc1 - 7'd2);
+            if (in_info_card1) txt_ch = static_ch1;
+            if (in_stuck_txt1) txt_ch = static_ch1;
+        end
+    end
+
     wire [7:0] fbits;
-    font_rom u_font(.ch(dyn_ch), .row(py1), .bits(fbits));
+    font_rom u_font(.ch(txt_ch), .row(py1), .bits(fbits));
     wire text_pix = fbits[3'd7 - px1];
 
     // -----------------------------------------------------------------------
@@ -829,6 +895,9 @@ module renderer (
                             6'd26: hch = gletter(cut_new_grade);
                         endcase
                     end
+                end else if (is_info1 && br1 == 4'd2 && bc1 >= 6'd11 && bc1 <= 6'd29) begin
+                    // Info card title: "GRADE X  NEW RULES!"
+                    hch = (bc1 == 6'd17) ? gletter(grade) : str20(STR_INFO, bc1 - 6'd11);
                 end else if (is_cut1 && br1 == 4'd9) begin
                     // Cutscene Center Big Score (y=300..331): "SCORE XXXX" (+ delta sign after phase 16)
                     case (bc1)
@@ -1231,6 +1300,10 @@ module renderer (
             end
             if (move_bar_bg) rgb = move_bar_fg ? ((move_time <= 6'd5) ? 12'hf44 : 12'h3d8) : 12'h013;
             if (ice_bar_bg)  rgb = ice_bar_fg  ? 12'h6ef : 12'h013;
+            // helper buttons: green when available, gold border while the hammer is active
+            if (in_hbtn_s) rgb = hbtn_s_bd ? ((shuf_cnt != 2'd0) ? 12'h4f9 : 12'h36b) : ((shuf_cnt != 2'd0) ? 12'h174 : 12'h124);
+            if (in_hbtn_h) rgb = hbtn_h_bd ? (is_hammer1 ? (anim_cnt[3] ? 12'hfc2 : 12'hf44) : (ham_cnt != 2'd0) ? 12'h4f9 : 12'h36b)
+                                           : ((ham_cnt != 2'd0) ? 12'h174 : 12'h124);
 
             if (in_leg_sh) rgb = 12'h012;
             if (in_leg) begin
@@ -1292,6 +1365,24 @@ module renderer (
                     else if ((cx1 + cy1) == 6'd12 || (cx1 + cy1) == 6'd13 ||
                              (cx1 + cy1) == 6'd49 || (cx1 + cy1) == 6'd50)
                         rgb = 12'hcff;
+                end
+
+                // Ice 2: thick double frost frame with a cross (needs two line clears)
+                if (ice2[cell_id1]) begin
+                    if (cx1 <= 5'd3 || cx1 >= 5'd28 || cy1 <= 5'd3 || cy1 >= 5'd28)
+                        rgb = 12'hdff;
+                    else if (cx1 == 5'd6 || cx1 == 5'd25 || cy1 == 5'd6 || cy1 == 5'd25)
+                        rgb = 12'h9ef;
+                    else if ((cx1 == cy1 || cx1 + cy1 == 6'd31) && cx1 > 5'd6 && cx1 < 5'd25)
+                        rgb = 12'hbef;
+                end
+
+                // Hammer target
+                if (is_hammer1 && cell_id1 == {cursor_row, cursor_col}) begin
+                    if (cx1 <= 5'd2 || cx1 >= 5'd29 || cy1 <= 5'd2 || cy1 >= 5'd29)
+                        rgb = anim_cnt[3] ? 12'hf44 : 12'hfc2;
+                    else if ((cx1 == cy1 || cx1 + cy1 == 6'd31 || cx1 + 5'd1 == cy1 || cx1 + cy1 == 6'd32))
+                        rgb = 12'hf44;
                 end
 
                 // Bomb danger highlight behind sprite
@@ -1433,6 +1524,24 @@ module renderer (
             end
         end
 
+        // Info card: what is new at this grade (state 19)
+        if (is_info1) begin
+            if (in_rbox(x1, y1, 10'd102, 10'd70, 10'd549, 10'd421, 4'd8)) rgb = 12'h001;
+            if (in_rbox(x1, y1, 10'd96, 10'd64, 10'd543, 10'd415, 4'd8)) begin
+                if (in_rbox_edge(x1, y1, 10'd96, 10'd64, 10'd543, 10'd415, 4'd8, 3'd3)) rgb = 12'hfc2;
+                else if (y1 < 10'd110) rgb = 12'h248;
+                else rgb = 12'h126;
+            end
+        end
+        // No moves left: helper prompt over the board (state 23)
+        if (is_stuck1) begin
+            if (in_rbox(x1, y1, 10'd186, 10'd134, 10'd459, 10'd239, 4'd6)) rgb = 12'h001;
+            if (in_rbox(x1, y1, 10'd180, 10'd128, 10'd453, 10'd233, 4'd6)) begin
+                if (in_rbox_edge(x1, y1, 10'd180, 10'd128, 10'd453, 10'd233, 4'd6, 3'd3)) rgb = anim_cnt[3] ? 12'hf44 : 12'hfc2;
+                else rgb = 12'h212;
+            end
+        end
+
         // Pixel-art sprites
         if (spr_active1 && spr_idx1 != 5'd0)
             rgb = spr_pal(spr_idx1);
@@ -1442,12 +1551,20 @@ module renderer (
         else if (cut_smash_hit) rgb = fx_phase[0] ? 12'hfe4 : 12'hf62;
 
         // Bomb countdown digit on top of bomb sprite
-        if (bomb_dig_pix && !in_cut_card1)
+        if (bomb_dig_pix && !in_cut_card1 && !in_info_card1 && !in_stuck_box1)
             rgb = (bomb_count <= 4'd2 && anim_cnt[4]) ? 12'hff4 : 12'hfff;
 
         // Text overlays
         if (text_pix && scr1 != 3'd5) begin
-            if (is_cut1 && cr1 == 5'd22 && cc1 >= 7'd23 && cc1 <= 7'd56)
+            if (in_info_card1)
+                rgb = (cr1 == 5'd7) ? 12'hfc2 : (cr1 == 5'd22) ? (anim_cnt[4] ? 12'h4f9 : 12'hfff) : 12'hfff;
+            else if (in_stuck_txt1)
+                rgb = (cr1 == 5'd9) ? 12'hf66 : 12'hfff;
+            else if (scr1 == 3'd0 && cr1 == 5'd17 && cc1 < 7'd24 && (is_hammer1 || is_stuck1))
+                rgb = anim_cnt[3] ? 12'hf55 : 12'hfc2;
+            else if (scr1 == 3'd0 && cr1 == 5'd22 && cc1 < 7'd20 && auto_on)
+                rgb = 12'hfc2;
+            else if (is_cut1 && cr1 == 5'd22 && cc1 >= 7'd23 && cc1 <= 7'd56)
                 rgb = (fx_phase >= 5'd16) ? ((cut_mode == 2'd1) ? 12'h5fa : 12'hf88) : 12'hff8;
             else if (scr1 == 3'd0 && cr1 == 5'd17 && cc1 < 7'd24 && rot_warn)
                 rgb = anim_cnt[3] ? 12'hf55 : 12'hfc2;
@@ -1462,6 +1579,7 @@ module renderer (
         end
         if (head_pix) begin
             if (is_cut1 && br1 == 4'd2) rgb = 12'hfff;
+            else if (is_info1 && br1 == 4'd2) rgb = 12'hfe4;
             else if (is_cut1 && br1 == 4'd9)
                 rgb = (fx_phase >= 5'd16) ? ((cut_mode == 2'd1) ? 12'h4f9 : 12'hf55) : 12'hfe4;
             else if (scr1 == 3'd4 || scr1 == 3'd1) rgb = 12'hfd4;

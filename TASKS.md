@@ -17,3 +17,11 @@ FLASH-FIRST order. Status: [ ] todo, [~] in progress/blocked, [x] done+PASS.
 - [x] `bin2bcd`, `seg7_driver` — fixed `AN[7:0]` digit order + `DIV=25000` (`PASS`)
 - [x] `audio_sfx` — PWM mono sound effects + `SW[10]` mute (`tb_audio_sfx.v` PASS)
 - [x] `top`, `constraints/nexys_a7.xdc`, `scripts/synth_checkpoint.tcl`, `scripts/impl_only.tcl`, `scripts/program.tcl` — `CPU_RESETN`-only reset, `SW[15:11]` Demo Cheats F..A, `PS2_CLK/DATA` pullups (`tb_top.v` & `tb_game_full.v` PASS)
+
+## 2026-12-06 — Helpers / info cards / Ice 2 / auto play (branch `feature/helpers-autoplay`)
+- [x] `board_reg` — `ice2` + `clear_force` (crack vs remove), rotate/explode/melt rules (`tb_ice2.v` PASS)
+- [x] `ps2_hid` — `R`/`H` keys -> `kbd_shuffle`/`kbd_hammer` (held key counts once, `tb_ps2_hid.v` PASS)
+- [x] `game_ctrl` — S_INFO 19, S_SHUF 20, S_HAMMER 21, S_SMASH 22, S_STUCK 23, S_AUTO 24, helper counters + earn rules, SW7 auto play (`tb_helpers.v` PASS, `tb_game_ctrl`/`tb_game_full`/`tb_top` updated, PASS)
+- [x] `renderer` + `gen_assets.py` — SHUF/HAMR buttons, hammer target, Ice 2 frame, stuck box, 4 grade info cards, START help lines (Icarus + Verilator sim screenshots checked)
+- [ ] Vivado build: check 0 latches, WNS >= 0 (new S_AUTO path: placement_check -> u_pred_lc -> compare), BRAM count unchanged — NOT VERIFIED
+- [ ] Board test: SW7/SW8/SW9 (SW8/SW9 are LVCMOS18 pins, already in XDC), R/H on USB keyboard, info cards, auto play — NOT VERIFIED

@@ -1,6 +1,7 @@
 module game_ctrl #(
     parameter integer CLEAR_FX_CYCLES = 16,
-    parameter integer CUTSCENE_CYCLES = 24
+    parameter integer CUTSCENE_CYCLES = 24,
+    parameter integer AUTO_CYCLES = 8        // auto-play step delay (board: 0.5 s)
 )(
     input  wire clk,
     input  wire rst_n,
@@ -49,6 +50,16 @@ module game_ctrl #(
     input  wire [13:0] score,
     input  wire [2:0] grade,
     input  wire [15:0] rand,
+    // Helpers, auto play
+    input  wire shuffle_req,               // SW9 rising edge / keyboard R
+    input  wire hammer_req,                // SW8 rising edge / keyboard H
+    input  wire auto_on,                   // SW7: auto play for the demo
+    input  wire [4:0] pred_n,              // lines the scanned / ghost placement would clear
+    input  wire pred_bomb,                 // ... and whether that clears the bomb line
+    output wire scan_active,               // placement_check follows check_slot/row/col
+    output reg  clear_custom,              // clear_en uses clear_mask_out and removes cells completely
+    output reg  [1:0] shuf_cnt,            // SHUFFLE helpers left (0..3)
+    output reg  [1:0] ham_cnt,             // HAMMER helpers left (0..3)
     output reg  [4:0] state,
     output reg  [2:0] cursor_col,
     output reg  [2:0] cursor_row,
@@ -117,6 +128,12 @@ module game_ctrl #(
     localparam [4:0] S_LEVEL = 5'd8, S_REFILL = 5'd9, S_CHECK = 5'd10, S_TIMEOUT = 5'd11;
     localparam [4:0] S_MELT = 5'd12, S_START = 5'd13, S_GAMEOVER = 5'd14, S_WIN = 5'd15;
     localparam [4:0] S_ROTATE = 5'd16, S_CLEAR_FX = 5'd17, S_CUTSCENE = 5'd18;
+    localparam [4:0] S_INFO = 5'd19;    // "new at this grade" card, waits for a click / BTNC
+    localparam [4:0] S_SHUF = 5'd20;    // SHUFFLE: re-deal unused tray slots with blocks that fit
+    localparam [4:0] S_HAMMER = 5'd21;  // HAMMER: pick a cell
+    localparam [4:0] S_SMASH = 5'd22;   // HAMMER: remove the cell
+    localparam [4:0] S_STUCK = 5'd23;   // no block fits, but helpers are left: ask before GAME OVER
+    localparam [4:0] S_AUTO = 5'd24;    // auto play: scan all 192 placements for the best one
 
     localparam [25:0] CLEAR_STEP = (CLEAR_FX_CYCLES >= 32) ? (CLEAR_FX_CYCLES / 32) : 26'd1;
     localparam [25:0] CUT_STEP   = (CUTSCENE_CYCLES >= 32) ? (CUTSCENE_CYCLES / 32) : 26'd1;
@@ -140,6 +157,28 @@ module game_ctrl #(
     reg sel_used;
     reg defuse_now;
 
+    // helpers / info card / auto play
+    reg        info_ret;                 // after the info card: 0 = CHECK, 1 = REFILL
+    reg [1:0]  sh_slot;                  // SHUFFLE scan: slot, shape tries, position
+    reg [3:0]  sh_try;
+    reg [5:0]  sh_pos;
+    reg        sh_new;
+    reg [5:0]  ham_target;
+    reg [5:0]  ham_mprev;                 // mouse cell last cycle (hammer cursor follows mouse moves)
+    reg [25:0] auto_cnt;
+    reg [4:0]  auto_prev;
+    reg        auto_armed;               // best placement chosen, place it on the next auto step
+    reg        best_valid;
+    reg [10:0] best_score;
+    reg [1:0]  best_slot;
+    reg [5:0]  best_pos;
+    reg [10:0] cand_score;
+    localparam [25:0] AUTO_STEP = AUTO_CYCLES;
+    localparam [25:0] AUTO_LONG = AUTO_CYCLES * 4;
+    wire auto_fire      = auto_on && (auto_cnt == AUTO_STEP - 26'd1);
+    wire auto_fire_long = auto_on && (auto_cnt == AUTO_LONG - 26'd1);
+    assign scan_active = (state == S_CHECK) || (state == S_SHUF) || (state == S_AUTO);
+
     wire [2:0] safe_start = (start_grade > 3'd4) ? 3'd4 : start_grade;
     wire has_ice = (|ice);
 
@@ -156,6 +195,17 @@ module game_ctrl #(
     wire [2:0] snap_col = (grid_cx < 11'sd0) ? 3'd0 : (grid_cx > 11'sd7) ? 3'd7 : grid_cx[2:0];
     wire [2:0] snap_row = (grid_cy < 11'sd0) ? 3'd0 : (grid_cy > 11'sd7) ? 3'd7 : grid_cy[2:0];
     wire hit_quiz_btn = (mouse_x >= 10'd130 && mouse_x <= 10'd510 && mouse_y >= 10'd325 && mouse_y <= 10'd385);
+    // Helper buttons in the STATUS panel (same boxes as in renderer.v)
+    wire hit_btn_shuf = (mouse_y >= 10'd284 && mouse_y < 10'd310 && mouse_x >= 10'd20 && mouse_x < 10'd92);
+    wire hit_btn_ham  = (mouse_y >= 10'd284 && mouse_y < 10'd310 && mouse_x >= 10'd96 && mouse_x < 10'd168);
+    wire want_shuf = shuffle_req || (mouse_left_press && hit_btn_shuf);
+    wire want_ham  = hammer_req  || (mouse_left_press && hit_btn_ham);
+    // board cell under the mouse (for the hammer)
+    wire [9:0] m_bx = mouse_x - 10'd192;
+    wire [9:0] m_by = mouse_y - 10'd64;
+    wire [5:0] mouse_cell = {m_by[7:5], m_bx[7:5]};
+    // cell the hammer would hit: the clicked cell, otherwise the keyboard/button cursor
+    wire [5:0] ham_pick = (mouse_left_press && hit_board_strict) ? mouse_cell : {cursor_row, cursor_col};
 
     function [13:0] floor_of; input [2:0] g;
         begin
@@ -180,6 +230,19 @@ module game_ctrl #(
         end
     endfunction
 
+    // placement_check scan position: S_SHUF walks one slot (sh_pos), CHECK/AUTO walk all 192
+    always @(*) begin
+        if (state == S_SHUF) begin
+            check_slot = sh_slot;
+            check_row  = sh_pos[5:3];
+            check_col  = sh_pos[2:0];
+        end else begin
+            check_slot = check_cnt[7:6];
+            check_row  = check_cnt[5:3];
+            check_col  = check_cnt[2:0];
+        end
+    end
+
     always @(*) begin
         pop = 14'd0;
         for (i = 0; i < 64; i = i + 1) if (ghost_mask[i]) pop = pop + 14'd1;
@@ -187,9 +250,8 @@ module game_ctrl #(
         sel_none = (sel_idx == 2'd3);
         sel_used = sel_none ? 1'b1 : slot_used[sel_idx];
         defuse_now = bomb_active && (n_clear != 5'd0) && clear_mask[bomb_pos];
-        check_slot = check_cnt[7:6];
-        check_row  = check_cnt[5:3];
-        check_col  = check_cnt[2:0];
+        // auto play: most lines cleared, then bomb line, then biggest block, then lowest row
+        cand_score = {((pred_n > 5'd7) ? 3'd7 : pred_n[2:0]), pred_bomb, pop[3:0], check_row};
     end
 
     always @(posedge clk or negedge rst_n) begin
@@ -221,7 +283,17 @@ module game_ctrl #(
             sfx_move <= 0; sfx_place <= 0; sfx_clear <= 0; sfx_defuse <= 0;
             sfx_explode <= 0; sfx_quiz_ok <= 0; sfx_quiz_bad <= 0;
             sfx_promote <= 0; sfx_win <= 0; sfx_gameover <= 0;
+            clear_custom <= 1'b0; shuf_cnt <= 2'd1; ham_cnt <= 2'd1;
+            info_ret <= 1'b0; sh_slot <= 2'd0; sh_try <= 4'd0; sh_pos <= 6'd0; sh_new <= 1'b0;
+            ham_target <= 6'd0; ham_mprev <= 6'd0; auto_cnt <= 26'd0; auto_prev <= S_START; auto_armed <= 1'b0;
+            best_valid <= 1'b0; best_score <= 11'd0; best_slot <= 2'd0; best_pos <= 6'd0;
         end else begin
+            clear_custom <= 1'b0;
+            // auto play step timer (restarts on every state change)
+            auto_prev <= state;
+            if (state != auto_prev || !auto_on || auto_fire_long) auto_cnt <= 26'd0;
+            else auto_cnt <= auto_cnt + 26'd1;
+
             place_en <= 0; clear_en <= 0; clear_mask_out <= 64'd0;
             melt_en <= 0; ice_set_en <= 0; explode_en <= 0; rotate_en <= 0;
             score_load_en <= 0; score_load_val <= 0;
@@ -254,14 +326,15 @@ module game_ctrl #(
                     sub <= 1'b0;
                     dragging <= 1'b0;
                     drop_pending <= 1'b0;
-                    if (pulse_c || mouse_left_press) begin
+                    if (pulse_c || mouse_left_press || auto_fire_long) begin
                         sel_idx <= sel_sw;
                         state <= S_INIT;
                     end
                 end
                 S_INIT: begin
                     if (!sub) begin
-                        clear_en <= 1'b1; clear_mask_out <= 64'hffffffffffffffff;
+                        clear_en <= 1'b1; clear_custom <= 1'b1; clear_mask_out <= 64'hffffffffffffffff;
+                        shuf_cnt <= 2'd1; ham_cnt <= 2'd1; auto_armed <= 1'b0;
                         score_load_en <= 1'b1; score_load_val <= floor_of(safe_start);
                         start_load <= 1'b1;
                         bomb_finish <= 1'b1;
@@ -276,7 +349,10 @@ module game_ctrl #(
                         sub <= 1'b1;
                     end else begin
                         sub <= 1'b0;
-                        state <= S_CHECK;
+                        check_cnt <= 8'd0;
+                        info_ret <= 1'b0;
+                        // Starting above F (demo switch): explain that grade first
+                        state <= (safe_start != 3'd0) ? S_INFO : S_CHECK;
                     end
                 end
                 S_PLAY: begin
@@ -342,6 +418,27 @@ module game_ctrl #(
                     end else if (pulse_c && !sel_none && !sel_used && ghost_fits) begin
                         dragging <= 1'b0;
                         state <= S_PLACE;
+                    end else if (want_shuf && shuf_cnt != 2'd0) begin
+                        dragging <= 1'b0;
+                        shuf_cnt <= shuf_cnt - 2'd1;
+                        sh_slot <= 2'd0; sh_new <= 1'b1;
+                        sfx_promote <= 1'b1;
+                        state <= S_SHUF;
+                    end else if (want_ham && ham_cnt != 2'd0) begin
+                        dragging <= 1'b0;
+                        sfx_move <= 1'b1;
+                        ham_mprev <= mouse_cell;
+                        state <= S_HAMMER;
+                    end else if (auto_fire && auto_armed) begin
+                        // auto play: place the block chosen by S_AUTO (ghost was shown meanwhile)
+                        auto_armed <= 1'b0;
+                        dragging <= 1'b0;
+                        if (!sel_none && !sel_used && ghost_fits) state <= S_PLACE;
+                    end else if (auto_fire && !dragging) begin
+                        check_cnt <= 8'd0;
+                        best_valid <= 1'b0;
+                        best_score <= 11'd0;
+                        state <= S_AUTO;
                     end else if (move_zero && grade >= 3'd1) begin
                         dragging <= 1'b0;
                         state <= S_TIMEOUT;
@@ -372,6 +469,9 @@ module game_ctrl #(
                 end
                 S_CLEAR: begin
                     if (n_clear != 5'd0) begin
+                        // helpers: 2+ lines in one move -> +1 SHUFFLE, bomb defused -> +1 HAMMER (max 3)
+                        if (n_clear >= 5'd2 && shuf_cnt != 2'd3) shuf_cnt <= shuf_cnt + 2'd1;
+                        if (defuse_now && ham_cnt != 2'd3) ham_cnt <= ham_cnt + 2'd1;
                         fx_mask <= clear_mask;
                         score_add_en <= 1'b1;
                         score_add_amt <= line_pts + (defuse_now ? 14'd50 : 14'd0);
@@ -424,7 +524,7 @@ module game_ctrl #(
                 end
                 S_QUIZ: begin
                     if (!sub) begin
-                        if ((mouse_left_press && hit_quiz_btn) || mouse_right_press)
+                        if ((mouse_left_press && hit_quiz_btn) || mouse_right_press || auto_fire_long)
                             quiz_click_submit <= 1'b1;
                         if (quiz_correct) begin
                             score_add_en <= 1'b1; score_add_amt <= 14'd30;
@@ -528,7 +628,12 @@ module game_ctrl #(
                             fx_phase <= 5'd0;
                             cut_mode <= 2'd0;
                             check_cnt <= 8'd0;
-                            if (cut_ret == 2'd2) state <= S_HAZARD;
+                            if (cut_mode == 2'd1) begin
+                                // promoted: show what is new at this grade first
+                                info_ret <= (cut_ret == 2'd1);
+                                state <= S_INFO;
+                            end
+                            else if (cut_ret == 2'd2) state <= S_HAZARD;
                             else if (cut_ret == 2'd1) state <= S_REFILL;
                             else state <= S_CHECK;
                         end else begin
@@ -547,9 +652,14 @@ module game_ctrl #(
                 end
                 S_CHECK: begin
                     if (check_cnt >= 8'd192) begin
-                        final_grade <= grade;
-                        sfx_gameover <= 1'b1;
-                        state <= S_GAMEOVER;
+                        if (shuf_cnt != 2'd0 || ham_cnt != 2'd0) begin
+                            check_cnt <= 8'd0;
+                            state <= S_STUCK;           // helpers left: let the player use one
+                        end else begin
+                            final_grade <= grade;
+                            sfx_gameover <= 1'b1;
+                            state <= S_GAMEOVER;
+                        end
                     end else if (check_slot < 2'd3 && !slot_used[check_slot] && ghost_fits) begin
                         check_cnt <= 8'd0;
                         state <= S_PLAY;
@@ -587,7 +697,126 @@ module game_ctrl #(
                     end
                 end
                 S_GAMEOVER, S_WIN: begin
-                    if (pulse_c || mouse_left_press) state <= S_START;
+                    if (pulse_c || mouse_left_press || auto_fire_long) state <= S_START;
+                end
+                S_INFO: begin
+                    if (pulse_c || mouse_left_press || auto_fire_long) begin
+                        check_cnt <= 8'd0;
+                        state <= info_ret ? S_REFILL : S_CHECK;
+                    end
+                end
+                S_SHUF: begin
+                    // For each unused slot: start from a random shape and step to the next shape
+                    // until placement_check finds a position where it fits (at most 16 shapes x 64).
+                    if (sh_slot == 2'd3) begin
+                        check_cnt <= 8'd0;
+                        state <= S_CHECK;
+                    end else if (slot_used[sh_slot]) begin
+                        sh_slot <= sh_slot + 2'd1;
+                        sh_new <= 1'b1;
+                    end else if (sh_new) begin
+                        // random start shape, never the one the slot already has
+                        case (sh_slot)
+                            2'd0: tray0 <= (rand[3:0] == tray0) ? rand[3:0] + 4'd1 : rand[3:0];
+                            2'd1: tray1 <= (rand[3:0] == tray1) ? rand[3:0] + 4'd1 : rand[3:0];
+                            default: tray2 <= (rand[3:0] == tray2) ? rand[3:0] + 4'd1 : rand[3:0];
+                        endcase
+                        lfsr_advance <= 1'b1;
+                        sh_try <= 4'd0;
+                        sh_pos <= 6'd0;
+                        sh_new <= 1'b0;
+                    end else if (ghost_fits) begin
+                        sh_slot <= sh_slot + 2'd1;
+                        sh_new <= 1'b1;
+                    end else if (sh_pos != 6'd63) begin
+                        sh_pos <= sh_pos + 6'd1;
+                    end else if (sh_try == 4'd15) begin
+                        sh_slot <= sh_slot + 2'd1;     // nothing fits at all: keep it
+                        sh_new <= 1'b1;
+                    end else begin
+                        case (sh_slot)
+                            2'd0: tray0 <= tray0 + 4'd1;
+                            2'd1: tray1 <= tray1 + 4'd1;
+                            default: tray2 <= tray2 + 4'd1;
+                        endcase
+                        sh_try <= sh_try + 4'd1;
+                        sh_pos <= 6'd0;
+                    end
+                end
+                S_HAMMER: begin
+                    // follow the mouse only when it moves to another cell, so the
+                    // buttons / arrow keys still work when no mouse is plugged in
+                    ham_mprev <= mouse_cell;
+                    if (hit_board_strict && mouse_cell != ham_mprev) begin
+                        cursor_col <= mouse_cell[2:0];
+                        cursor_row <= mouse_cell[5:3];
+                    end
+                    if (pulse_u && cursor_row > 3'd0) cursor_row <= cursor_row - 3'd1;
+                    if (pulse_d && cursor_row < 3'd7) cursor_row <= cursor_row + 3'd1;
+                    if (pulse_l && cursor_col > 3'd0) cursor_col <= cursor_col - 3'd1;
+                    if (pulse_r && cursor_col < 3'd7) cursor_col <= cursor_col + 3'd1;
+                    if (mouse_right_press || want_ham) begin
+                        check_cnt <= 8'd0;              // cancel
+                        state <= S_CHECK;
+                    end else if (pulse_c || (mouse_left_press && hit_board_strict)) begin
+                        if (occupied[ham_pick] && !(bomb_active && bomb_pos == ham_pick)) begin
+                            ham_target <= ham_pick;
+                            sub <= 1'b0;
+                            state <= S_SMASH;
+                        end else begin
+                            sfx_quiz_bad <= 1'b1;       // empty cell or the bomb: not allowed
+                        end
+                    end
+                end
+                S_SMASH: begin
+                    if (!sub) begin
+                        clear_en <= 1'b1;
+                        clear_custom <= 1'b1;
+                        clear_mask_out <= 64'd1 << ham_target;
+                        ham_cnt <= ham_cnt - 2'd1;
+                        sfx_explode <= 1'b1;
+                        sub <= 1'b1;
+                    end else begin
+                        sub <= 1'b0;
+                        check_cnt <= 8'd0;
+                        state <= S_CHECK;
+                    end
+                end
+                S_STUCK: begin
+                    if ((want_shuf || (auto_fire_long && shuf_cnt != 2'd0)) && shuf_cnt != 2'd0) begin
+                        shuf_cnt <= shuf_cnt - 2'd1;
+                        sh_slot <= 2'd0; sh_new <= 1'b1;
+                        sfx_promote <= 1'b1;
+                        state <= S_SHUF;
+                    end else if (want_ham && ham_cnt != 2'd0) begin
+                        ham_mprev <= mouse_cell;
+                        state <= S_HAMMER;
+                    end else if (pulse_c || (mouse_left_press && !hit_btn_shuf && !hit_btn_ham) || auto_fire_long) begin
+                        final_grade <= grade;          // give up
+                        sfx_gameover <= 1'b1;
+                        state <= S_GAMEOVER;
+                    end
+                end
+                S_AUTO: begin
+                    if (check_cnt >= 8'd192) begin
+                        check_cnt <= 8'd0;
+                        if (best_valid) begin
+                            sel_idx <= best_slot;
+                            cursor_row <= best_pos[5:3];
+                            cursor_col <= best_pos[2:0];
+                            auto_armed <= 1'b1;
+                        end
+                        state <= S_PLAY;
+                    end else begin
+                        if (check_slot < 2'd3 && !slot_used[check_slot] && ghost_fits &&
+                            (!best_valid || cand_score > best_score)) begin
+                            best_valid <= 1'b1;
+                            best_score <= cand_score;
+                            best_slot <= check_slot;
+                            best_pos <= {check_row, check_col};
+                        end
+                        check_cnt <= check_cnt + 8'd1;
+                    end
                 end
                 default: state <= S_START;
             endcase
@@ -607,6 +836,7 @@ module game_ctrl #(
                 quiz_clear   <= 1'b1;
                 start_load   <= 1'b1;
                 sfx_promote  <= 1'b1;
+                auto_armed   <= 1'b0;
             end
         end
     end

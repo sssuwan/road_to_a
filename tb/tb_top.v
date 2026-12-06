@@ -28,6 +28,13 @@ module tb_top;
     defparam dut.u_seg.DIV = 8;
     defparam dut.u_gc.CLEAR_FX_CYCLES = 32;
     defparam dut.u_gc.CUTSCENE_CYCLES = 32;
+    defparam dut.u_gc.AUTO_CYCLES = 64;
+
+    // Info cards (state 19) wait for BTNC: the testbench dismisses them right away
+    always @(posedge CLK100MHZ) begin
+        if (dut.u_gc.state == 5'd19) force dut.u_gc.pulse_c = 1'b1;
+        else release dut.u_gc.pulse_c;
+    end
 
     always #5 CLK100MHZ = ~CLK100MHZ;
     initial begin

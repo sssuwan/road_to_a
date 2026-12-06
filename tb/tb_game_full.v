@@ -31,6 +31,13 @@ module tb_game_full;
     defparam dut.u_seg.DIV = 8;
     defparam dut.u_gc.CLEAR_FX_CYCLES = 32;
     defparam dut.u_gc.CUTSCENE_CYCLES = 32;
+    defparam dut.u_gc.AUTO_CYCLES = 64;
+
+    // Info cards (state 19) wait for BTNC: the testbench dismisses them right away
+    always @(posedge CLK) begin
+        if (dut.u_gc.state == 5'd19) force dut.u_gc.pulse_c = 1'b1;
+        else release dut.u_gc.pulse_c;
+    end
     defparam dut.u_hid.LISTEN_CYCLES = 300;
     defparam dut.u_hid.INHIBIT_CYCLES = 40;
     defparam dut.u_hid.RTS_CYCLES = 12;
@@ -288,6 +295,8 @@ module tb_game_full;
         release dut.u_score.score;
         if (dut.grade !== 3'd1) begin ok = 0; if (fail_id == 0) fail_id = 84; end
         force dut.ghost_fits = 1'b0;
+        force dut.u_gc.shuf_cnt = 2'd0;   // no helpers left -> straight to GAME OVER
+        force dut.u_gc.ham_cnt = 2'd0;
         force dut.u_gc.state = 5'd10;
         force dut.u_gc.check_cnt = 8'd0;
         step; step;
@@ -295,6 +304,7 @@ module tb_game_full;
         wait_state(5'd14, 85);
         if (dut.u_gc.final_grade !== 3'd1 || LED[15] !== 1'b1) begin ok = 0; if (fail_id == 0) fail_id = 86; end
         release dut.ghost_fits;
+        release dut.u_gc.shuf_cnt; release dut.u_gc.ham_cnt;
         press_btn(3'd4); wait_state(5'd13, 87);
         SW = 16'd0; SW[13] = 1'b1; // Grade C (400)
         repeat (16) step;

@@ -59,6 +59,8 @@ module tb_game_ctrl;
         .quiz_correct(quiz_correct), .quiz_wrong(quiz_wrong), .quiz_timeout(quiz_timeout),
         .move_zero(move_zero), .ice_zero(ice_zero), .rot_zero(rot_zero),
         .score(score), .grade(grade), .rand(rand),
+        .shuffle_req(1'b0), .hammer_req(1'b0), .auto_on(1'b0), .pred_n(5'd0), .pred_bomb(1'b0),
+        .scan_active(), .clear_custom(), .shuf_cnt(), .ham_cnt(),
         .state(state), .cursor_col(cursor_col), .cursor_row(cursor_row), .slot_used(slot_used),
         .sel_idx(sel_idx), .dragging(dragging), .drag_slot(drag_slot),
         .quiz_clear(quiz_clear), .quiz_click_submit(quiz_click_submit),
@@ -89,7 +91,12 @@ module tb_game_ctrl;
     task step; begin @(posedge clk); #1; end endtask
     task wait_state; input [4:0] s; begin
         guard = 0;
-        while (state !== s && guard < 600) begin step; guard = guard + 1; end
+        while (state !== s && guard < 600) begin
+            // the info card (state 19) waits for BTNC: dismiss it
+            if (state === 5'd19 && s !== 5'd19) begin pc = 1'b1; step; pc = 1'b0; end
+            else step;
+            guard = guard + 1;
+        end
         if (guard >= 600) fail = 1;
     end endtask
 

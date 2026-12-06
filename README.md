@@ -12,6 +12,7 @@ Single-player 8x8 Block-Blast-style grade-climbing puzzle in Verilog-2001 target
 - **USB Mouse (Primary) & USB Keyboard (Fallback) on Port J5:** Plug a Boot-HID USB mouse (`PS2_CLK`/`PS2_DATA`) to drag blocks directly from the tray onto the 8x8 board, or plug a USB keyboard (`WASD`/Arrows move, `1/2/3`/`Q/E/Tab` select tray, `Space`/`Enter` confirm/place/submit, `Z/X/C/V` toggle Quiz bits). `SW[15:11]` jump directly to stages **F..A** (`SW[15]=F` .. `SW[11]=A`); `CPU_RESETN` resets the game; `BTNU/D/L/R/C` + `SW[1:0]` remain active as hardware backup.
 
 ## Verification (Vivado 2024.2)
+- **Helpers / demo (branch `feature/helpers-autoplay`):** SHUFFLE (`R` / `SW[9]` / SHUF button) re-deals unused tray blocks with shapes that fit, HAMMER (`H` / `SW[8]` / HAMR button) removes one block; 1 of each per game, +1 SHUFFLE for 2+ lines at once, +1 HAMMER per bomb defuse, max 3. A "no block fits" prompt replaces GAME OVER while helpers are left. A rules card explains each new grade before it starts. Grade B/A add Ice 2 (needs 2 clears). `SW[7]` = auto play for the demo. See `docs/CONTROLS.md`.
 - **Simulation:** `powershell -ExecutionPolicy Bypass -File scripts/run_xsim_tests.ps1` -> **24/24 PASS** (`xvlog`/`xelab`/`xsim`, including end-to-end PS/2 mouse drag-and-drop, USB keyboard gameplay, and `SW[15:11]` demo switches in `tb_game_full`).
 - **Visual Audit:** Curated 640x480 captures in `sim/screen_start.png`, `sim/screen_play.png`, `sim/screen_quiz.png`, `sim/screen_over.png`, `sim/screen_win.png`.
 - **Hardware Build (2-Phase Low-Memory Flow):**

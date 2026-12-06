@@ -8,10 +8,10 @@ module tb_board_reg;
     wire [191:0] color;
     reg fail = 0;
     board_reg dut(.clk(clk), .rst_n(rst_n), .place_en(place_en), .place_mask(place_mask),
-        .place_color(place_color), .clear_en(clear_en), .clear_mask(clear_mask),
-        .melt_en(melt_en), .ice_set_en(ice_set_en), .ice_mask(ice_mask),
+        .place_color(place_color), .clear_en(clear_en), .clear_mask(clear_mask), .clear_force(1'b0),
+        .melt_en(melt_en), .ice_set_en(ice_set_en), .ice_mask(ice_mask), .ice2_mask(64'd0),
         .explode_en(explode_en), .explode_row(explode_row), .explode_col(explode_col),
-        .rotate_en(rotate_en), .occupied(occupied), .color(color), .ice(ice));
+        .rotate_en(rotate_en), .occupied(occupied), .color(color), .ice(ice), .ice2());
     always #5 clk = ~clk;
     task step; begin #1; @(posedge clk); #1; end endtask
     initial begin
