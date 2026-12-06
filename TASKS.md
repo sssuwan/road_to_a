@@ -37,5 +37,6 @@ FLASH-FIRST order. Status: [ ] todo, [~] in progress/blocked, [x] done+PASS.
 - [x] `audio_sfx`: school chime on grade up (`sfx_bell` from top.v), pencil scratch on place (`tb_audio_sfx` extended, PASS)
 - [x] Bomb sprite -> "POP QUIZ" alarm clock (shakes at <= 2), alarm clocks on the QUIZ screen, CHEAT SHEET "ALARM BOMB / 0 = POP QUIZ!"
 - [x] Verilator simulator run through START -> PLAY -> info card -> auto play -> quiz -> STUCK -> GAME OVER grading -> START with BEST (`shots_all.txt`, `shots_over.txt` in the simulator folder)
+- [x] Polish: student drawn 2x, GAME OVER / WIN slide in, CHEAT SHEET "TIME BOMB" (26/26 tb PASS)
 - [ ] Vivado 2-phase build: check WNS >= 0, LUTs, 0 latches, BRAM count; look at the colors on the real VGA monitor; listen to the new sounds
 
