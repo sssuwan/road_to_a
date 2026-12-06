@@ -905,7 +905,7 @@ def gen_ui_text_rom():
     put(0, 4, 60, "CHEAT SHEET")
     put(0, 5, 63, "ICE CELL")
     put(0, 6, 63, "BLOCKS CLEAR")
-    put(0, 8, 63, "ALARM BOMB")
+    put(0, 8, 63, "TIME BOMB")
     put(0, 9, 63, "0 = POP QUIZ!")
     put(0, 11, 63, "GREEN GHOST")
     put(0, 12, 63, "BLOCK FITS")
