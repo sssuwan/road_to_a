@@ -430,12 +430,25 @@ module top (
     assign CA = seg_ca; assign CB = seg_cb; assign CC = seg_cc; assign CD = seg_cd;
     assign CE = seg_ce; assign CF = seg_cf; assign CG = seg_cg; assign DP = seg_dp;
 
+    // school chime when the grade goes up during a game (not while picking the start grade on START)
+    reg [2:0] grade_q;
+    reg       sfx_bell;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            grade_q <= 3'd0; sfx_bell <= 1'b0;
+        end else begin
+            grade_q  <= grade;
+            sfx_bell <= (grade > grade_q) && (gc_state != 5'd13);
+        end
+    end
+
     audio_sfx u_audio(
         .clk(clk), .rst_n(rst_n), .mute(sw_s1[10]),
         .sfx_move(sfx_move), .sfx_place(sfx_place), .sfx_clear(sfx_clear),
         .sfx_defuse(sfx_defuse), .sfx_explode(sfx_explode),
         .sfx_quiz_ok(sfx_quiz_ok), .sfx_quiz_bad(sfx_quiz_bad),
         .sfx_promote(sfx_promote), .sfx_win(sfx_win), .sfx_gameover(sfx_gameover),
+        .sfx_bell(sfx_bell),
         .aud_pwm(AUD_PWM), .aud_sd(AUD_SD)
     );
 
