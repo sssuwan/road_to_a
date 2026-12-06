@@ -556,6 +556,23 @@ module renderer (
                           (grade == 3'd2) ? 14'd750 : 14'd1200;
     bin2bcd u_next (.bin(next_th), .th(nth), .hu(nhu), .te(nte), .on(non));
 
+    // Best score since power-on (lost on CPU reset / power off): latched when GAME OVER or WIN appears
+    reg [13:0] best_sc;
+    reg        new_rec, end_seen;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            best_sc <= 14'd0; new_rec <= 1'b0; end_seen <= 1'b0;
+        end else begin
+            end_seen <= (screen == 5'd14) || (screen == 5'd15);
+            if (((screen == 5'd14) || (screen == 5'd15)) && !end_seen) begin
+                new_rec <= (score > best_sc);
+                if (score > best_sc) best_sc <= score;
+            end
+        end
+    end
+    wire [3:0] bsth, bshu, bste, bson;
+    bin2bcd u_best (.bin(best_sc), .th(bsth), .hu(bshu), .te(bste), .on(bson));
+
     wire [13:0] cut_show_sc = (fx_phase >= 5'd16) ? cut_new_score : cut_old_score;
     wire [3:0] cth, chu, cte, con;
     bin2bcd u_cutsc (.bin(cut_show_sc), .th(cth), .hu(chu), .te(cte), .on(con));
@@ -591,6 +608,10 @@ module renderer (
     localparam [8*8-1:0] W_SUPER = "SUPER!  ";
     localparam [8*8-1:0] W_PERF  = "PERFECT!";
     localparam [8*8-1:0] W_GRADED = " GRADED ";
+    localparam [8*8-1:0] W_NEW    = "  NEW   ";
+    localparam [8*8-1:0] W_RECORD = "RECORD! ";
+    localparam [8*8-1:0] W_BEST   = "BEST    ";
+    localparam [8*20-1:0] STR_NEWREC = "  * NEW RECORD! *   ";
     wire [8*8-1:0] pop_word = (fx_lines >= 5'd4) ? W_PERF : (fx_lines == 5'd3) ? W_SUPER :
                               (fx_lines == 5'd2) ? W_GREAT : W_GOOD;
     function [7:0] str8; input [8*8-1:0] str; input [2:0] i;
@@ -918,6 +939,15 @@ module renderer (
             end
             3'd1: begin // START
                 if (cr1 == 5'd10 && cc1 == 7'd41) dyn_ch = gletter(grade);
+                if (best_sc != 14'd0) begin
+                    if (cr1 == 5'd4 && cc1 >= 7'd58 && cc1 <= 7'd62) dyn_ch = str8(W_BEST, cc1[2:0] - 3'd2);
+                    if (cr1 == 5'd5) begin
+                        if (cc1 == 7'd62) dyn_ch = adig(bsth);
+                        if (cc1 == 7'd63) dyn_ch = adig(bshu);
+                        if (cc1 == 7'd64) dyn_ch = adig(bste);
+                        if (cc1 == 7'd65) dyn_ch = adig(bson);
+                    end
+                end
                 if (cr1 == 5'd24 && cc1 >= 7'd39 && cc1 <= 7'd47)
                     dyn_ch = hid_ch(hid_mode, cc1 - 7'd39, hid_dbg_st, hid_dbg_cnt, hid_dbg_rx, hid_dbg_lines);
             end
@@ -941,7 +971,10 @@ module renderer (
             3'd3: begin // GAME OVER
                 if (cr1 == 5'd13 && cc1 == 7'd46) dyn_ch = gletter(final_grade);
                 if (cr1 == 5'd17 && cc1 >= 7'd30 && cc1 <= 7'd49) dyn_ch = str20(over_note, cc1 - 7'd30);
-                if (cr1 == 5'd14 && cc1 >= 7'd51 && cc1 <= 7'd58) dyn_ch = (over_t >= 8'd116) ? str8(W_GRADED, cc1[2:0] - 3'd3) : 8'h20;
+                if (cr1 == 5'd14 && cc1 >= 7'd51 && cc1 <= 7'd58)
+                    dyn_ch = (over_t < 8'd116) ? 8'h20 : str8(new_rec ? W_NEW : W_GRADED, cc1[2:0] - 3'd3);
+                if (cr1 == 5'd15 && cc1 >= 7'd51 && cc1 <= 7'd58 && new_rec)
+                    dyn_ch = (over_t < 8'd116) ? 8'h20 : str8(W_RECORD, cc1[2:0] - 3'd3);
                 if (cr1 == 5'd15) begin
                     if (cc1 == 7'd44) dyn_ch = adig(sth);
                     if (cc1 == 7'd45) dyn_ch = adig(shu);
@@ -950,6 +983,7 @@ module renderer (
                 end
             end
             3'd4: begin // WIN
+                if (cr1 == 5'd19 && cc1 >= 7'd30 && cc1 <= 7'd49 && new_rec) dyn_ch = str20(STR_NEWREC, cc1 - 7'd30);
                 if (cr1 == 5'd16) begin
                     if (cc1 == 7'd44) dyn_ch = adig(sth);
                     if (cc1 == 7'd45) dyn_ch = adig(shu);
@@ -1738,9 +1772,13 @@ module renderer (
     wire [9:0] gs_k  = (over_t >= 8'd110 && over_t < 8'd116) ? ({2'd0, 8'd116 - over_t} << 1) : 10'd0;
     wire gs_on       = (scr1 == 3'd3) && (over_t >= 8'd110);
     wire gs_landed   = (over_t >= 8'd116);
-    wire in_gstamp   = gs_on && in_rbox(x1, y1, 10'd400 - gs_k, 10'd220 - gs_k, 10'd479 + gs_k, 10'd243 + gs_k, 4'd2);
-    wire gstamp_bd   = gs_on && (in_rbox_edge(x1, y1, 10'd400 - gs_k, 10'd220 - gs_k, 10'd479 + gs_k, 10'd243 + gs_k, 4'd2, 3'd2) ||
-                                 (gs_landed && in_rbox_edge(x1, y1, 10'd403, 10'd223, 10'd476, 10'd240, 4'd1, 3'd1)));
+    // a new best score turns it into a two-line NEW / RECORD! stamp (x 396..475, y 220..259)
+    wire [9:0] gs_x0 = new_rec ? 10'd396 : 10'd400;
+    wire [9:0] gs_x1 = new_rec ? 10'd475 : 10'd479;
+    wire [9:0] gs_y1 = new_rec ? 10'd259 : 10'd243;
+    wire in_gstamp   = gs_on && in_rbox(x1, y1, gs_x0 - gs_k, 10'd220 - gs_k, gs_x1 + gs_k, gs_y1 + gs_k, 4'd2);
+    wire gstamp_bd   = gs_on && (in_rbox_edge(x1, y1, gs_x0 - gs_k, 10'd220 - gs_k, gs_x1 + gs_k, gs_y1 + gs_k, 4'd2, 3'd2) ||
+                                 (gs_landed && in_rbox_edge(x1, y1, gs_x0 + 10'd3, 10'd223, gs_x1 - 10'd3, gs_y1 - 10'd3, 4'd1, 3'd1)));
 
     // START cover sheet: score box (top right) and NAME / ID lines
     wire cover_box   = (scr1 == 3'd1) && in_rbox_edge(x1, y1, 10'd456, 10'd58, 10'd543, 10'd110, 4'd2, 3'd2);
@@ -2121,7 +2159,10 @@ module renderer (
             else if (scr1 == 3'd0 && cr1 == 5'd28 && tray_txt)
                 rgb = (txt_ch == 8'h2A) ? C_RED_T : slot_used[slot1] ? C_PENCIL : C_INK;
             else if ((scr1 == 3'd2 && cr1 == 5'd1 && cc1 >= 7'd66) ||
-                     (scr1 == 3'd3 && (cr1 == 5'd17 || cr1 == 5'd14 || (cr1 == 5'd13 && cc1 == 7'd46))) ||
+                     (scr1 == 3'd3 && (cr1 == 5'd17 || cr1 == 5'd14 || (cr1 == 5'd13 && cc1 == 7'd46) ||
+                                       (cr1 == 5'd15 && cc1 >= 7'd51))) ||
+                     (scr1 == 3'd1 && cr1 == 5'd5 && cc1 >= 7'd62 && cc1 <= 7'd65) ||
+                     (scr1 == 3'd4 && cr1 == 5'd19) ||
                      (scr1 == 3'd4 && cr1 == 5'd18))
                 rgb = C_RED_T;
             else
