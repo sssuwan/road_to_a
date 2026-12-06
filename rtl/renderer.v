@@ -72,11 +72,69 @@ module renderer (
     output reg  hs_out,
     output reg  vs_out
 );
+    // -----------------------------------------------------------------------
+    // Page transitions (frame based): the START cover slides up off the desk,
+    // the QUIZ sheet slides in from the bottom and slides back down afterwards.
+    // Pixels on the moving page are drawn as that screen at a shifted y (ye),
+    // the rest as the screen underneath. Armed after the first frame.
+    // -----------------------------------------------------------------------
+    function [2:0] grp_of; input [4:0] s;
+        begin
+            grp_of = (s == 5'd13) ? 3'd1 : (s == 5'd6) ? 3'd2 :
+                     (s == 5'd14) ? 3'd3 : (s == 5'd15) ? 3'd4 : 3'd0;
+        end
+    endfunction
+    wire [2:0] grp_in   = grp_of(screen);
+    wire       frame_tk = (x == 10'd0) && (y == 10'd480);    // once per frame, in vertical blank
+    reg  [2:0] grp_prev;
+    reg  [4:0] scr_prev, tr_base_code;
+    reg  [1:0] tr_mode;      // 0 none, 1 cover up (START->PLAY), 2 quiz in (PLAY->QUIZ), 3 quiz out (QUIZ->PLAY)
+    reg  [8:0] tr_off;       // distance travelled, 0..480 px
+    reg        tr_armed;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            grp_prev <= 3'd1; scr_prev <= 5'd13; tr_base_code <= 5'd1;
+            tr_mode <= 2'd0; tr_off <= 9'd0; tr_armed <= 1'b0;
+        end else begin
+            grp_prev <= grp_in;
+            scr_prev <= screen;
+            if (frame_tk) tr_armed <= 1'b1;
+            if (tr_armed && grp_in != grp_prev) begin
+                tr_off       <= 9'd0;
+                tr_base_code <= scr_prev;
+                if (grp_prev == 3'd1 && grp_in == 3'd0)      tr_mode <= 2'd1;
+                else if (grp_prev == 3'd0 && grp_in == 3'd2) tr_mode <= 2'd2;
+                else if (grp_prev == 3'd2 && grp_in == 3'd0) tr_mode <= 2'd3;
+                else                                         tr_mode <= 2'd0;
+            end else if (frame_tk && tr_mode != 2'd0) begin
+                if (tr_off >= 9'd476) begin
+                    tr_mode <= 2'd0; tr_off <= 9'd0;
+                end else
+                    tr_off <= tr_off + 9'd2 + ((9'd480 - tr_off) >> 3);   // fast start, soft landing
+            end
+        end
+    end
+    wire [9:0] tr_o   = {1'b0, tr_off};
+    wire [9:0] tr_top = 10'd480 - tr_o;
+    wire tr_ov = (tr_mode == 2'd1) ? ((y + tr_o) < 10'd480) :
+                 (tr_mode == 2'd2) ? (y >= tr_top) :
+                 (tr_mode == 2'd3) ? (y >= tr_o) : 1'b0;
+    wire [9:0] ye = !tr_ov ? y : (tr_mode == 2'd1) ? (y + tr_o) :
+                    (tr_mode == 2'd2) ? (y - tr_top) : (y - tr_o);
+    wire [4:0] scr_e = tr_ov ? ((tr_mode == 2'd1) ? 5'd13 : 5'd6) :
+                       (tr_mode == 2'd2) ? tr_base_code : screen;
+    // page edge line and a soft shadow on the screen underneath
+    wire tr_edge0 = tr_ov && (((tr_mode == 2'd1) && (ye == 10'd479)) || ((tr_mode != 2'd1) && (ye == 10'd0)));
+    wire tr_band0 = !tr_ov && (tr_mode != 2'd0) && (y < 10'd480) &&
+                    (((tr_mode == 2'd1) && (y < 10'd486 - tr_o)) ||
+                     ((tr_mode == 2'd2) && (y + 10'd5 >= tr_top)) ||
+                     ((tr_mode == 2'd3) && (y + 10'd5 >= tr_o)));
+
     // Screen group mapping: 0=PLAY, 1=START, 2=QUIZ, 3=OVER, 4=WIN
-    wire [2:0] scr_grp_w = (screen == 5'd13) ? 3'd1 :
-                           (screen == 5'd6)  ? 3'd2 :
-                           (screen == 5'd14) ? 3'd3 :
-                           (screen == 5'd15) ? 3'd4 : 3'd0;
+    wire [2:0] scr_grp_w = (scr_e == 5'd13) ? 3'd1 :
+                           (scr_e == 5'd6)  ? 3'd2 :
+                           (scr_e == 5'd14) ? 3'd3 :
+                           (scr_e == 5'd15) ? 3'd4 : 3'd0;
 
     // -----------------------------------------------------------------------
     // BRAM ROMs (Stage 0 -> Stage 1 synchronous read)
@@ -90,7 +148,7 @@ module renderer (
 
     // Stage 0 address computation
     wire [6:0] cc0 = x[9:3];
-    wire [4:0] cr0 = y[8:4];
+    wire [4:0] cr0 = ye[8:4];
     wire [13:0] scr_base0 = (scr_grp_w == 3'd0) ? 14'd0 :
                             (scr_grp_w == 3'd1) ? 14'd2400 :
                             (scr_grp_w == 3'd2) ? 14'd4800 :
@@ -99,11 +157,11 @@ module renderer (
 
     // Info card (state 19): "new at this grade" text, ROM 12288 + (grade-1)*1024 + row*64 + col
     // Stuck box (state 23): "no moves" text, ROM 12000 + row*64 + col   (both written by gen_assets.py)
-    wire is_info0     = (screen == 5'd19) && (grade != 3'd0);
-    wire is_stuck0    = (screen == 5'd23);
-    wire in_info_card0 = is_info0 && (x >= 10'd90 && x <= 10'd549 && y >= 10'd58 && y <= 10'd421);
+    wire is_info0     = (scr_e == 5'd19) && (grade != 3'd0);
+    wire is_stuck0    = (scr_e == 5'd23);
+    wire in_info_card0 = is_info0 && (x >= 10'd90 && x <= 10'd549 && ye >= 10'd58 && ye <= 10'd421);
     wire in_info_txt0  = is_info0 && (cr0 >= 5'd7 && cr0 <= 5'd22 && cc0 >= 7'd14 && cc0 <= 7'd65);
-    wire in_stuck_box0 = is_stuck0 && (x >= 10'd180 && x <= 10'd459 && y >= 10'd128 && y <= 10'd239);
+    wire in_stuck_box0 = is_stuck0 && (x >= 10'd180 && x <= 10'd459 && ye >= 10'd128 && ye <= 10'd239);
     wire in_stuck_txt0 = is_stuck0 && (cr0 >= 5'd9 && cr0 <= 5'd13 && cc0 >= 7'd24 && cc0 <= 7'd55);
     wire [4:0]  info_r0 = cr0 - 5'd7;
     wire [6:0]  info_c0 = cc0 - 7'd14;
@@ -117,38 +175,38 @@ module renderer (
     wire no_spr0 = in_info_card0 || in_stuck_box0;
 
     // Sprite address mux (Stage 0)
-    wire is_cut0 = (screen == 5'd18) && (cut_mode != 2'd0);
-    wire in_cut_card0 = is_cut0 && (x >= 10'd128 && x <= 10'd511 && y >= 10'd74 && y <= 10'd395);
+    wire is_cut0 = (scr_e == 5'd18) && (cut_mode != 2'd0);
+    wire in_cut_card0 = is_cut0 && (x >= 10'd128 && x <= 10'd511 && ye >= 10'd74 && ye <= 10'd395);
 
-    wire in_board0 = (x >= 10'd192 && x < 10'd448 && y >= 10'd64 && y < 10'd320);
+    wire in_board0 = (x >= 10'd192 && x < 10'd448 && ye >= 10'd64 && ye < 10'd320);
     wire [2:0] bcol0 = x[9:5] - 3'd6;
-    wire [2:0] brow0 = y[9:5] - 3'd2;
+    wire [2:0] brow0 = ye[9:5] - 3'd2;
     wire [5:0] cell_id0 = {brow0, bcol0};
     wire [4:0] cx0 = x[4:0];
-    wire [4:0] cy0 = y[4:0];
-    wire in_pop0   = (screen == 5'd17) && (x >= 10'd204 && x <= 10'd438 && y >= 10'd166 && y <= 10'd212);
+    wire [4:0] cy0 = ye[4:0];
+    wire in_pop0   = (scr_e == 5'd17) && (x >= 10'd204 && x <= 10'd438 && ye >= 10'd166 && ye <= 10'd212);
     wire in_bbomb0 = (scr_grp_w == 3'd0) && !in_cut_card0 && !no_spr0 && !in_pop0 && in_board0 && bomb_active && (cell_id0 == bomb_pos) &&
                      (cx0 >= 5'd4 && cx0 < 5'd28 && cy0 >= 5'd4 && cy0 < 5'd28);
 
-    wire in_trophy_top0 = (scr_grp_w == 3'd0) && (x >= 10'd16 && x < 10'd40 && y >= 10'd14 && y < 10'd38);
-    wire in_prof_top0   = (scr_grp_w == 3'd0) && (x >= 10'd546 && x < 10'd570 && y >= 10'd14 && y < 10'd38);
-    wire in_leg_bomb0   = (scr_grp_w == 3'd0) && !in_cut_card0 && !no_spr0 && (x >= 10'd472 && x < 10'd496 && y >= 10'd128 && y < 10'd152);
-    wire in_blast_quiz0 = (scr_grp_w == 3'd2) && (y >= 10'd94 && y < 10'd118) &&
+    wire in_trophy_top0 = (scr_grp_w == 3'd0) && (x >= 10'd16 && x < 10'd40 && ye >= 10'd14 && ye < 10'd38);
+    wire in_prof_top0   = (scr_grp_w == 3'd0) && (x >= 10'd546 && x < 10'd570 && ye >= 10'd14 && ye < 10'd38);
+    wire in_leg_bomb0   = (scr_grp_w == 3'd0) && !in_cut_card0 && !no_spr0 && (x >= 10'd472 && x < 10'd496 && ye >= 10'd128 && ye < 10'd152);
+    wire in_blast_quiz0 = (scr_grp_w == 3'd2) && (ye >= 10'd94 && ye < 10'd118) &&
                           ((x >= 10'd120 && x < 10'd144) || (x >= 10'd496 && x < 10'd520));
-    wire in_prof_win0   = (scr_grp_w == 3'd4) && (x >= 10'd132 && x < 10'd196 && y >= 10'd196 && y < 10'd260);
-    wire in_trophy_win0 = (scr_grp_w == 3'd4) && (x >= 10'd452 && x < 10'd500 && y >= 10'd204 && y < 10'd252);
+    wire in_prof_win0   = (scr_grp_w == 3'd4) && (x >= 10'd132 && x < 10'd196 && ye >= 10'd196 && ye < 10'd260);
+    wire in_trophy_win0 = (scr_grp_w == 3'd4) && (x >= 10'd452 && x < 10'd500 && ye >= 10'd204 && ye < 10'd252);
 
     // Idle corner mascots on PLAY (bottom-left Goose 64x64, bottom-right PPeem 64x64)
     //   Goose hops for joy during a line clear; PPeem shakes when the bomb or the move timer is about to run out
-    wire [3:0] goose_hop0 = (screen != 5'd17) ? 4'd0 : fx_phase[4] ? (4'd15 - fx_phase[3:0]) : fx_phase[3:0];
+    wire [3:0] goose_hop0 = (scr_e != 5'd17) ? 4'd0 : fx_phase[4] ? (4'd15 - fx_phase[3:0]) : fx_phase[3:0];
     wire ppeem_shake0 = (bomb_active && bomb_count <= 4'd2) || ((grade >= 3'd1) && (move_time <= 6'd5));
     wire [9:0] y_cg0 = 10'd380 + (anim_cnt[5] ? 10'd2 : 10'd0) - {6'd0, goose_hop0};
     wire [9:0] y_cp0 = 10'd380 + (anim_cnt[5] ? 10'd0 : 10'd2);
     wire [9:0] x_cp0 = !ppeem_shake0 ? 10'd532 : anim_cnt[1] ? 10'd534 : 10'd530;
     wire in_corner_goose0 = (scr_grp_w == 3'd0) && !(is_cut0 && cut_mode == 2'd1) && !no_spr0 &&
-                            (x >= 10'd40 && x < 10'd104 && y >= y_cg0 && y < y_cg0 + 10'd64);
+                            (x >= 10'd40 && x < 10'd104 && ye >= y_cg0 && ye < y_cg0 + 10'd64);
     wire in_corner_ppeem0 = (scr_grp_w == 3'd0) && !(is_cut0 && cut_mode == 2'd2) && !no_spr0 &&
-                            (x >= x_cp0 && x < x_cp0 + 10'd64 && y >= y_cp0 && y < y_cp0 + 10'd64);
+                            (x >= x_cp0 && x < x_cp0 + 10'd64 && ye >= y_cp0 && ye < y_cp0 + 10'd64);
 
     // Center Cutscene hero & weapon sprites
     wire [2:0] cut_slide0 = (fx_phase < 5'd8) ? fx_phase[2:0] : 3'd7;
@@ -156,12 +214,12 @@ module renderer (
     wire [9:0] cgoose_x0  = 10'd256 - ({7'd0, cut_inv0} * 10'd28);
     wire [9:0] cgoose_y0  = 10'd126 + (fx_phase[1] ? 10'd0 : 10'd3);
     wire in_cut_goose0    = is_cut0 && (cut_mode == 2'd1) &&
-                            (x >= cgoose_x0 && x < cgoose_x0 + 10'd128 && y >= cgoose_y0 && y < cgoose_y0 + 10'd128);
+                            (x >= cgoose_x0 && x < cgoose_x0 + 10'd128 && ye >= cgoose_y0 && ye < cgoose_y0 + 10'd128);
 
     wire [9:0] cppeem_x0  = 10'd276 + ({7'd0, cut_inv0} * 10'd32);
     wire [9:0] cppeem_y0  = 10'd128;
     wire in_cut_ppeem0    = is_cut0 && (cut_mode == 2'd2) &&
-                            (x >= cppeem_x0 && x < cppeem_x0 + 10'd128 && y >= cppeem_y0 && y < cppeem_y0 + 10'd128);
+                            (x >= cppeem_x0 && x < cppeem_x0 + 10'd128 && ye >= cppeem_y0 && ye < cppeem_y0 + 10'd128);
 
     wire club_swing0      = (fx_phase >= 5'd12 && fx_phase < 5'd16);
     wire club_smash0      = (fx_phase >= 5'd16);
@@ -170,22 +228,22 @@ module renderer (
     wire [9:0] cclub_y0   = club_smash0 ? (10'd214 + (fx_phase[0] ? 10'd0 : 10'd2)) :
                             club_swing0 ? 10'd172 : 10'd126;
     wire in_cut_club0     = is_cut0 && (cut_mode == 2'd2) &&
-                            (x >= cclub_x0 && x < cclub_x0 + 10'd64 && y >= cclub_y0 && y < cclub_y0 + 10'd64);
+                            (x >= cclub_x0 && x < cclub_x0 + 10'd64 && ye >= cclub_y0 && ye < cclub_y0 + 10'd64);
 
     reg [13:0] spr_addr0;
     reg spr_active0;
-    wire [9:0] sx_tt = x - 10'd16,  sy_tt = y - 10'd14;
-    wire [9:0] sx_pt = x - 10'd546, sy_pt = y - 10'd14;
-    wire [9:0] sx_lb = x - 10'd472, sy_lb = y - 10'd128;
-    wire [9:0] sx_bq = (x < 10'd320) ? (x - 10'd120) : (x - 10'd496), sy_bq = y - 10'd94;
-    wire [9:0] sx_pw = (x - 10'd132) >> 1, sy_pw = (y - 10'd196) >> 1;
-    wire [9:0] sx_tw = (x - 10'd452) >> 1, sy_tw = (y - 10'd204) >> 1;
+    wire [9:0] sx_tt = x - 10'd16,  sy_tt = ye - 10'd14;
+    wire [9:0] sx_pt = x - 10'd546, sy_pt = ye - 10'd14;
+    wire [9:0] sx_lb = x - 10'd472, sy_lb = ye - 10'd128;
+    wire [9:0] sx_bq = (x < 10'd320) ? (x - 10'd120) : (x - 10'd496), sy_bq = ye - 10'd94;
+    wire [9:0] sx_pw = (x - 10'd132) >> 1, sy_pw = (ye - 10'd196) >> 1;
+    wire [9:0] sx_tw = (x - 10'd452) >> 1, sy_tw = (ye - 10'd204) >> 1;
     wire [4:0] bx_bb = cx0 - 5'd4, by_bb = cy0 - 5'd4;
-    wire [9:0] sx_cg = x - 10'd40,  sy_cg = y - y_cg0;
-    wire [9:0] sx_cp = x - x_cp0,   sy_cp = y - y_cp0;
-    wire [9:0] sx_mg = x - cgoose_x0, sy_mg = y - cgoose_y0;
-    wire [9:0] sx_mp = x - cppeem_x0, sy_mp = y - cppeem_y0;
-    wire [9:0] sx_mc = x - cclub_x0,  sy_mc = y - cclub_y0;
+    wire [9:0] sx_cg = x - 10'd40,  sy_cg = ye - y_cg0;
+    wire [9:0] sx_cp = x - x_cp0,   sy_cp = ye - y_cp0;
+    wire [9:0] sx_mg = x - cgoose_x0, sy_mg = ye - cgoose_y0;
+    wire [9:0] sx_mp = x - cppeem_x0, sy_mp = ye - cppeem_y0;
+    wire [9:0] sx_mc = x - cclub_x0,  sy_mc = ye - cclub_y0;
     wire [4:0] cl_sx = sx_mc[5:1];
     wire [4:0] cl_sy = club_smash0 ? (5'd31 - sy_mc[5:1]) : sy_mc[5:1];
 
@@ -232,7 +290,8 @@ module renderer (
     end
 
     // Stage 1 Registers
-    reg [9:0] x1, y1;
+    reg [9:0] x1, y1, yr1;        // y1 = y on the drawn page (shifted during a page slide), yr1 = real y
+    reg tr_band1, tr_edge1;
     reg hs1, vs1, von1;
     reg [2:0] scr1;
     reg [7:0] static_ch1;
@@ -241,14 +300,16 @@ module renderer (
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            x1 <= 10'd0; y1 <= 10'd0;
+            x1 <= 10'd0; y1 <= 10'd0; yr1 <= 10'd0;
+            tr_band1 <= 1'b0; tr_edge1 <= 1'b0;
             hs1 <= 1'b1; vs1 <= 1'b1; von1 <= 1'b0;
             scr1 <= 3'd1;
             static_ch1 <= 8'h20;
             spr_idx1 <= 5'd0;
             spr_active1 <= 1'b0;
         end else begin
-            x1 <= x; y1 <= y;
+            x1 <= x; y1 <= ye; yr1 <= y;
+            tr_band1 <= tr_band0; tr_edge1 <= tr_edge0;
             hs1 <= hs_in; vs1 <= vs_in; von1 <= video_on;
             scr1 <= scr_grp_w;
             static_ch1 <= ui_text_rom[text_addr0];
@@ -519,7 +580,7 @@ module renderer (
         if (!rst_n) score_base <= 14'd0;
         else if (screen != 5'd17) score_base <= score;
     end
-    wire show_pop = (screen == 5'd17);
+    wire show_pop = (scr_e == 5'd17);
     wire [13:0] pop_delta = (score >= score_base) ? (score - score_base) : 14'd0;
     wire [13:0] pop_show  = (pop_delta > 14'd999) ? 14'd999 : pop_delta;
     wire [3:0] pph, ppt, ppo;
@@ -529,6 +590,7 @@ module renderer (
     localparam [8*8-1:0] W_GREAT = "GREAT!  ";
     localparam [8*8-1:0] W_SUPER = "SUPER!  ";
     localparam [8*8-1:0] W_PERF  = "PERFECT!";
+    localparam [8*8-1:0] W_GRADED = " GRADED ";
     wire [8*8-1:0] pop_word = (fx_lines >= 5'd4) ? W_PERF : (fx_lines == 5'd3) ? W_SUPER :
                               (fx_lines == 5'd2) ? W_GREAT : W_GOOD;
     function [7:0] str8; input [8*8-1:0] str; input [2:0] i;
@@ -540,14 +602,14 @@ module renderer (
     wire [2:0] px1 = x1[2:0];
     wire [3:0] py1 = y1[3:0];
 
-    wire is_cut1 = (screen == 5'd18) && (cut_mode != 2'd0);
+    wire is_cut1 = (scr_e == 5'd18) && (cut_mode != 2'd0);
     wire in_cut_card1 = is_cut1 && (x1 >= 10'd128 && x1 <= 10'd511 && y1 >= 10'd74 && y1 <= 10'd395);
     wire in_cut_mask1 = is_cut1 && (x1 >= 10'd118 && x1 <= 10'd519 && y1 >= 10'd70 && y1 <= 10'd403);
 
     wire has_ice = (|ice);
-    wire is_info1      = (screen == 5'd19) && (grade != 3'd0);
-    wire is_stuck1     = (screen == 5'd23);
-    wire is_hammer1    = (screen == 5'd21);
+    wire is_info1      = (scr_e == 5'd19) && (grade != 3'd0);
+    wire is_stuck1     = (scr_e == 5'd23);
+    wire is_hammer1    = (scr_e == 5'd21);
     wire in_info_card1 = is_info1 && (x1 >= 10'd90 && x1 <= 10'd549 && y1 >= 10'd58 && y1 <= 10'd421);
     wire in_stuck_box1 = is_stuck1 && (x1 >= 10'd180 && x1 <= 10'd459 && y1 >= 10'd128 && y1 <= 10'd239);
     wire in_stuck_txt1 = is_stuck1 && (cr1 >= 5'd9 && cr1 <= 5'd13 && cc1 >= 7'd24 && cc1 <= 7'd55);
@@ -879,6 +941,7 @@ module renderer (
             3'd3: begin // GAME OVER
                 if (cr1 == 5'd13 && cc1 == 7'd46) dyn_ch = gletter(final_grade);
                 if (cr1 == 5'd17 && cc1 >= 7'd30 && cc1 <= 7'd49) dyn_ch = str20(over_note, cc1 - 7'd30);
+                if (cr1 == 5'd14 && cc1 >= 7'd51 && cc1 <= 7'd58) dyn_ch = (over_t >= 8'd116) ? str8(W_GRADED, cc1[2:0] - 3'd3) : 8'h20;
                 if (cr1 == 5'd15) begin
                     if (cc1 == 7'd44) dyn_ch = adig(sth);
                     if (cc1 == 7'd45) dyn_ch = adig(shu);
@@ -899,7 +962,7 @@ module renderer (
 
     // Helper counters, hammer / stuck messages, auto play label, info card and stuck box text
     // "PASSED" stamp on the REPORT CARD during a promotion (cutscene + rules card)
-    wire stamp_on  = (screen == 5'd19 && grade != 3'd0) || (screen == 5'd18 && cut_mode == 2'd1);
+    wire stamp_on  = (scr_e == 5'd19 && grade != 3'd0) || (scr_e == 5'd18 && cut_mode == 2'd1);
     wire stamp_txt = stamp_on && (scr1 == 3'd0) && (cr1 == 5'd6) && (cc1 >= 7'd3) && (cc1 <= 7'd10);
     wire [6:0] stamp_i = cc1 - 7'd3;
     localparam [8*8-1:0] W_PASSED = " PASSED ";
@@ -1149,17 +1212,44 @@ module renderer (
                                        (y1[4:0] - 5'd2);        // 226 -> 0
     wire lg_edge      = (lg_x <= 5'd1) || (lg_x >= 5'd18) || (lg_y <= 5'd1) || (lg_y >= 5'd18);
 
+    // ---------------- Sticky-note "slap": newly placed notes pop in and bounce ----------------
+    reg [63:0] occ_last, slap_mask;
+    reg [3:0]  slap_t;                                         // 12 .. 1 frames left
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            occ_last <= 64'd0; slap_mask <= 64'd0; slap_t <= 4'd0;
+        end else if (frame_tk) begin
+            occ_last <= occupied;
+            if (|(occupied & ~occ_last)) begin
+                slap_mask <= occupied & ~occ_last;
+                slap_t    <= 4'd12;
+            end else if (slap_t != 4'd0)
+                slap_t <= slap_t - 4'd1;
+        end
+    end
+    // inset per frame: 6,5,4,3,2,1 (grow), 0, 1, 1 (bounce), 0 ...
+    wire [3:0] slap_tm6 = slap_t - 4'd6;
+    wire [2:0] slap_in  = (slap_t >= 4'd7) ? slap_tm6[2:0] : (slap_t == 4'd5 || slap_t == 4'd4) ? 3'd1 : 3'd0;
+
     // Board cells & Clear/Prediction FX math
     wire [2:0] cidx1 = color[cell_id1 * 3 +: 3];
     wire occ_cell1   = occupied[cell_id1];
     wire ice_cell1   = ice[cell_id1];
+    wire slap_cell1  = (slap_t != 4'd0) && slap_mask[cell_id1];
+    wire [2:0] nt_in = slap_cell1 ? slap_in : 3'd0;
+    wire [4:0] nt_lx = cx1 - {2'd0, nt_in};
+    wire [4:0] nt_ly = cy1 - {2'd0, nt_in};
+    wire nt_inside   = (cx1 >= {2'd0, nt_in}) && (cx1 <= 5'd31 - {2'd0, nt_in}) &&
+                       (cy1 >= {2'd0, nt_in}) && (cy1 <= 5'd31 - {2'd0, nt_in});
+    wire [11:0] nt_px = note_tile(cidx1, nt_lx, nt_ly, 6'd32 - {2'd0, nt_in, 1'b0});
+    wire slap_flash  = slap_cell1 && (slap_t == 4'd6 || slap_t == 4'd5);
     wire sel_none    = (sel_sw == 2'd3);
     wire sel_used    = sel_none ? 1'b1 : slot_used[sel_sw];
-    wire ghost_show  = (screen == 5'd1) && !sel_none && !sel_used;
+    wire ghost_show  = (scr_e == 5'd1) && !sel_none && !sel_used;
     wire ghost_cell1 = ghost_mask[cell_id1] && ghost_show;
     wire pred_cell1  = ghost_show && ghost_fits && pred_clear_mask[cell_id1];
     wire any_pred    = ghost_show && ghost_fits && (|pred_clear_mask);
-    wire fx_cell1    = (screen == 5'd17) && fx_clear_mask[cell_id1];
+    wire fx_cell1    = (scr_e == 5'd17) && fx_clear_mask[cell_id1];
     wire [4:0] dx_c  = (cx1 >= 5'd16) ? (cx1 - 5'd16) : (5'd15 - cx1);
     wire [4:0] dy_c  = (cy1 >= 5'd16) ? (cy1 - 5'd16) : (5'd15 - cy1);
     wire [4:0] rad_c = (dx_c > dy_c) ? dx_c : dy_c;
@@ -1180,7 +1270,7 @@ module renderer (
     // red-pen strike through each cleared line
     wire fx_strike = (fx_row_full[brow1] && (cy1 == 5'd15 || cy1 == 5'd16)) ||
                      (fx_col_full[bcol1] && (cx1 == 5'd15 || cx1 == 5'd16));
-    wire cursor_cell1 = (screen == 5'd1) && (cell_id1 == {cursor_row, cursor_col});
+    wire cursor_cell1 = (scr_e == 5'd1) && (cell_id1 == {cursor_row, cursor_col});
     wire cursor_bracket = cursor_cell1 &&
                           ((cx1 < 5'd8 || cx1 > 5'd23) && (cy1 < 5'd3 || cy1 > 5'd28) ||
                            (cy1 < 5'd8 || cy1 > 5'd23) && (cx1 < 5'd3 || cx1 > 5'd28));
@@ -1274,8 +1364,8 @@ module renderer (
     endfunction
 
     wire [10:0] cdx = {1'b0, x1} - {1'b0, mouse_x};
-    wire [10:0] cdy = {1'b0, y1} - {1'b0, mouse_y};
-    wire in_cursor_box = mouse_active && (x1 >= mouse_x) && (y1 >= mouse_y) &&
+    wire [10:0] cdy = {1'b0, yr1} - {1'b0, mouse_y};
+    wire in_cursor_box = mouse_active && (x1 >= mouse_x) && (yr1 >= mouse_y) &&
                          (cdx < 11'd12) && (cdy < 11'd16);
     wire [1:0] cursor_px = in_cursor_box ? cursor_bmp(cdx[3:0], cdy[3:0]) : 2'b00;
 
@@ -1575,7 +1665,6 @@ module renderer (
     reg  [8:0]  wk_k;
     reg  [18:0] wk_prod;
     reg         wk_div;
-    wire wk_frame = (x == 10'd0) && (y == 10'd480);           // once per frame, in vertical blank
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             wk_diff <= 10'd0; wk_k <= 9'd0; wk_base_a <= 10'd344; wk_base_b <= 10'd344;
@@ -1589,7 +1678,7 @@ module renderer (
             wk_tgt    <= wk_base_b + {1'b0, wk_prod[18:10]};
             if (screen == 5'd13) begin
                 wk_x <= wk_tgt;                                  // new game: start at the F box
-            end else if (wk_frame) begin
+            end else if (frame_tk) begin
                 wk_div <= ~wk_div;
                 if (wk_div) begin
                     if (wk_x < wk_tgt)      wk_x <= wk_x + 10'd1;
@@ -1617,6 +1706,41 @@ module renderer (
     wire sticker_on  = (scr1 == 3'd0) && (x1 >= 10'd96 && x1 < 10'd143 && y1 >= 10'd83 && y1 <= 10'd93) &&
                        star11(sk_lx[3:0], sk_ly[3:0]);
     wire sticker_got = ({1'b0, sk_i} < grade);
+
+    // ---------------- GAME OVER: the teacher grades the paper ----------------
+    // lines are written in one by one, the grade is circled in red pen, then a GRADED stamp slams down
+    reg [7:0] over_t;                                          // frames since GAME OVER appeared
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) over_t <= 8'd0;
+        else if (screen != 5'd14) over_t <= 8'd0;
+        else if (frame_tk && over_t != 8'hff) over_t <= over_t + 8'd1;
+    end
+    wire [7:0] ov_t13 = (over_t > 8'd12) ? (over_t - 8'd12) : 8'd0;
+    wire [7:0] ov_t15 = (over_t > 8'd46) ? (over_t - 8'd46) : 8'd0;
+    wire [7:0] ov_t17 = (over_t > 8'd78) ? (over_t - 8'd78) : 8'd0;
+    wire [6:0] ov_col = (cc1 >= 7'd29) ? (cc1 - 7'd29) : 7'd0;
+    wire over_hide = (scr1 == 3'd3) &&
+                     (((cr1 == 5'd13) && ({1'b0, ov_col} >= {1'b0, ov_t13[7:1]})) ||
+                      ((cr1 == 5'd15) && ({1'b0, ov_col} >= {1'b0, ov_t15[7:1]})) ||
+                      ((cr1 == 5'd17) && ({1'b0, ov_col} >= {1'b0, ov_t17[7:1]})) ||
+                      ((cr1 == 5'd19) && (over_t < 8'd124)));
+    // red-pen circle drawn clockwise from 12 o'clock (pseudo angle 0..127)
+    wire rg_r = (x1 >= ring_cx);
+    wire rg_b = (y1 >= ring_cy);
+    wire [9:0] rg_ax = rg_r ? (x1 - ring_cx) : (ring_cx - x1);
+    wire [9:0] rg_ay = rg_b ? (y1 - ring_cy) : (ring_cy - y1);
+    wire [1:0] rg_q  = (rg_r && !rg_b) ? 2'd0 : (rg_r && rg_b) ? 2'd1 : (!rg_r && rg_b) ? 2'd2 : 2'd3;
+    wire [5:0] rg_t  = rg_q[0] ? (rg_ay[5:0] + 6'd12 - rg_ax[5:0]) : (rg_ax[5:0] + 6'd12 - rg_ay[5:0]);
+    wire [6:0] rg_ang = {rg_q, rg_t[4:0]};
+    wire [9:0] rg_p  = (over_t > 8'd40) ? ({2'd0, over_t - 8'd40} << 2) : 10'd0;
+    wire ring_shown  = (scr1 != 3'd3) || ({3'd0, rg_ang} < rg_p);
+    // GRADED stamp (x 400..479, y 220..243); it lands at frame 116, bigger and paler just before
+    wire [9:0] gs_k  = (over_t >= 8'd110 && over_t < 8'd116) ? ({2'd0, 8'd116 - over_t} << 1) : 10'd0;
+    wire gs_on       = (scr1 == 3'd3) && (over_t >= 8'd110);
+    wire gs_landed   = (over_t >= 8'd116);
+    wire in_gstamp   = gs_on && in_rbox(x1, y1, 10'd400 - gs_k, 10'd220 - gs_k, 10'd479 + gs_k, 10'd243 + gs_k, 4'd2);
+    wire gstamp_bd   = gs_on && (in_rbox_edge(x1, y1, 10'd400 - gs_k, 10'd220 - gs_k, 10'd479 + gs_k, 10'd243 + gs_k, 4'd2, 3'd2) ||
+                                 (gs_landed && in_rbox_edge(x1, y1, 10'd403, 10'd223, 10'd476, 10'd240, 4'd1, 3'd1)));
 
     // START cover sheet: score box (top right) and NAME / ID lines
     wire cover_box   = (scr1 == 3'd1) && in_rbox_edge(x1, y1, 10'd456, 10'd58, 10'd543, 10'd110, 4'd2, 3'd2);
@@ -1717,7 +1841,7 @@ module renderer (
             if (in_board_sh) rgb = C_SHADOW;
             if (in_board_frm) begin
                 if (board_frm_bd)
-                    rgb = (screen == 5'd17) ? (fx_phase[1] ? C_RED : 12'hfd3) :
+                    rgb = (scr_e == 5'd17) ? (fx_phase[1] ? C_RED : 12'hfd3) :
                           any_pred ? (anim_cnt[3] ? 12'hfd3 : 12'h9e6) :
                           rot_warn ? (anim_cnt[3] ? C_RED : C_ORANGE) : C_PENCIL;
                 else rgb = C_SHEET;
@@ -1730,8 +1854,8 @@ module renderer (
                 else
                     rgb = C_CELL;
 
-                if (occ_cell1)
-                    rgb = note_tile(cidx1, cx1, cy1, 6'd32);
+                if (occ_cell1 && nt_inside)
+                    rgb = (slap_flash && nt_px == nt_base(cidx1)) ? nt_light(cidx1) : nt_px;
 
                 // Ice: frosted frame + frost dither, the note underneath stays visible
                 if (ice_cell1) begin
@@ -1887,7 +2011,9 @@ module renderer (
                 else if (ruled1)        rgb = C_RULE;
                 else                    rgb = C_SHEET;
             end
-            if (pen_ring1) rgb = C_RED;
+            if (pen_ring1 && ring_shown) rgb = C_RED;
+            if (in_gstamp) rgb = gstamp_bd ? (gs_landed ? C_RED : 12'hf99) :
+                                 (gs_landed && (x1[0] ^ y1[0])) ? 12'hfdd : C_SHEET;
         end
 
         // WIN screen: certificate with a gold double frame
@@ -1965,7 +2091,7 @@ module renderer (
             rgb = (bomb_count <= 4'd2 && anim_cnt[4]) ? 12'hff4 : 12'hfff;
 
         // Text overlays: ink on paper, red pen for warnings and teacher comments
-        if (text_pix && scr1 != 3'd5) begin
+        if (text_pix && scr1 != 3'd5 && !over_hide) begin
             if (stamp_txt)
                 rgb = C_RED_T;
             else if (in_info_card1)
@@ -1995,7 +2121,7 @@ module renderer (
             else if (scr1 == 3'd0 && cr1 == 5'd28 && tray_txt)
                 rgb = (txt_ch == 8'h2A) ? C_RED_T : slot_used[slot1] ? C_PENCIL : C_INK;
             else if ((scr1 == 3'd2 && cr1 == 5'd1 && cc1 >= 7'd66) ||
-                     (scr1 == 3'd3 && (cr1 == 5'd17 || (cr1 == 5'd13 && cc1 == 7'd46))) ||
+                     (scr1 == 3'd3 && (cr1 == 5'd17 || cr1 == 5'd14 || (cr1 == 5'd13 && cc1 == 7'd46))) ||
                      (scr1 == 3'd4 && cr1 == 5'd18))
                 rgb = C_RED_T;
             else
@@ -2016,6 +2142,10 @@ module renderer (
         // Floating dragged piece sits cleanly above UI before pointer cursor
         if (drag_tile_on)
             rgb = note_tile(dcol, fdx[4:0], fdy[4:0], 6'd32);
+
+        // Page slide: edge of the moving sheet and its shadow on the screen underneath
+        if (tr_edge1) rgb = 12'h9ab;
+        if (tr_band1) rgb = {rgb[11:8] - {2'd0, rgb[11:10]}, rgb[7:4] - {2'd0, rgb[7:6]}, rgb[3:0] - {2'd0, rgb[3:2]}};
 
         // Mouse arrow cursor overlay (topmost)
         if (cursor_px == 2'b01) rgb = 12'h012;
