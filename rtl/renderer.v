@@ -334,7 +334,7 @@ module renderer (
     //   blocks are sticky notes, the board is graph paper
     // -----------------------------------------------------------------------
     localparam [11:0] C_SHEET   = 12'hfff;  // paper sheet
-    localparam [11:0] C_CELL    = 12'hffe;  // graph-paper cell
+    localparam [11:0] C_CELL    = 12'hfff;  // graph-paper cell
     localparam [11:0] C_EDGE    = 12'hccd;  // paper edge
     localparam [11:0] C_RULE    = 12'hcdf;  // ruled notebook line
     localparam [11:0] C_GRID    = 12'hbcd;  // graph-paper grid line
@@ -351,7 +351,7 @@ module renderer (
     localparam [11:0] C_HL2     = 12'hff9;  // light highlighter
     localparam [11:0] C_ICE     = 12'h5ad;  // ice frame
     localparam [11:0] C_FROST   = 12'hcef;  // ice frost dither
-    localparam [11:0] C_SHADOW  = 12'h643;  // paper shadow on the desk
+    localparam [11:0] C_SHADOW  = 12'h678;  // paper shadow on the desk
     localparam [11:0] C_ORANGE  = 12'hf93;
 
     // Sticky-note block colors (index 1..7)
@@ -903,6 +903,11 @@ module renderer (
     end
 
     // Helper counters, hammer / stuck messages, auto play label, info card and stuck box text
+    // "PASSED" stamp on the REPORT CARD during a promotion (cutscene + rules card)
+    wire stamp_on  = (screen == 5'd19 && grade != 3'd0) || (screen == 5'd18 && cut_mode == 2'd1);
+    wire stamp_txt = stamp_on && (scr1 == 3'd0) && (cr1 == 5'd6) && (cc1 >= 7'd3) && (cc1 <= 7'd10);
+    wire [6:0] stamp_i = cc1 - 7'd3;
+    localparam [8*8-1:0] W_PASSED = " PASSED ";
     reg [7:0] txt_ch;
     always @(*) begin
         txt_ch = dyn_ch;
@@ -920,6 +925,7 @@ module renderer (
                 txt_ch = str20(is_hammer1 ? STR_HAMMER : STR_STUCK, cc1 - 7'd3);
             if (cr1 == 5'd22 && cc1 >= 7'd2 && cc1 <= 7'd19 && auto_on)
                 txt_ch = str20(STR_AUTO, cc1 - 7'd2);
+            if (stamp_txt) txt_ch = str8(W_PASSED, stamp_i[2:0]);
             if (in_info_card1) txt_ch = static_ch1;
             if (in_stuck_txt1) txt_ch = static_ch1;
         end
@@ -1092,16 +1098,10 @@ module renderer (
     // -----------------------------------------------------------------------
     // Geometry & Layer Composition (Stage 1 -> Stage 2)
     // -----------------------------------------------------------------------
-    // Wooden desk under the papers (planks with grain; darker on GAME OVER)
-    wire [3:0] plank1     = y1[9:6];
-    wire [5:0] grain_y    = y1[5:0] + {3'd0, x1[9:7]} + {3'd0, plank1[1:0], 1'b0};
-    wire [9:0] seam_x     = plank1[0] ? 10'd200 : 10'd456;
-    wire desk_seam        = (y1[5:0] == 6'd0) || (x1 == seam_x);
-    wire desk_grain       = (grain_y[3:0] == 4'd6) || ((grain_y[4:0] == 5'd17) && x1[4]);
+    // Modern study desk: flat blue-grey desk mat with a faint dot grid (darker on GAME OVER)
     wire desk_dim         = (scr1 == 3'd3);
-    wire [11:0] desk_rgb  = desk_seam  ? (desk_dim ? 12'h431 : 12'h753) :
-                            desk_grain ? (desk_dim ? 12'h642 : 12'ha74) :
-                                         (desk_dim ? 12'h753 : 12'hb85);
+    wire desk_dot         = (x1[3:1] == 3'b100) && (y1[3:1] == 3'b100);
+    wire [11:0] desk_rgb  = desk_dim ? (desk_dot ? 12'h678 : 12'h567) : (desk_dot ? 12'h9bc : 12'h8ab);
 
     // ruled notebook line under every 16 px text row
     wire ruled1 = (y1[3:0] == 4'd15);
@@ -1141,15 +1141,8 @@ module renderer (
                      (x1 >= 10'd442 && x1 < 10'd454) || (x1 >= 10'd482 && x1 < 10'd494) ||
                      (x1 >= 10'd522 && x1 < 10'd544));
 
-    // Status bars (move timer bar at y=162..167, ice timer bar at y=226..231)
-    wire move_bar_bg = (scr1 == 3'd0) && (x1 >= 10'd24 && x1 < 10'd164 && y1 >= 10'd162 && y1 <= 10'd167);
-    wire [9:0] move_bar_w = {4'd0, move_time} * 10'd7; // max 20*7 = 140
-    wire move_bar_fg = move_bar_bg && (grade >= 3'd1) && ((x1 - 10'd24) < move_bar_w);
+    // Move timer: pencil (see pencil_px below); it blinks red at <= 5 s
     wire move_hurry  = (grade >= 3'd1) && (move_time <= 6'd5);
-
-    wire ice_bar_bg = (scr1 == 3'd0) && (x1 >= 10'd24 && x1 < 10'd144 && y1 >= 10'd226 && y1 <= 10'd231);
-    wire [9:0] ice_bar_w = {4'd0, ice_time} * 10'd3; // max 40*3 = 120
-    wire ice_bar_fg = ice_bar_bg && has_ice && ((x1 - 10'd24) < ice_bar_w);
 
     // Cheat-sheet 20x20 icons drawn like the real board cells (ice, green / red ghost)
     wire in_leg_ice   = (scr1 == 3'd0) && (x1 >= 10'd474 && x1 < 10'd494 && y1 >= 10'd86  && y1 < 10'd106);
@@ -1408,6 +1401,150 @@ module renderer (
                            (imp_dx == imp_dy && imp_dx <= 10'd24));
     wire cut_smash_core = cut_smash_hit && (imp_dx + imp_dy <= 10'd12);
 
+    // ---------------- Desk decorations (modern desk theme) ----------------
+    // Pencil lying horizontally, pointing right: 9 px tall, eraser + ferrule + body + sharpened tip
+    function [12:0] pencil_px;   // {on, rgb}
+        input [9:0] lx;          // 0 .. len-1
+        input [3:0] ly;          // 0 .. 8
+        input [9:0] len;
+        input [1:0] mode;        // 0 = yellow, 1 = red (hurry), 2 = grey (timer off)
+        reg [9:0] t;
+        reg [3:0] dyy, lim;
+        reg [11:0] c_out, c_lt, c_md, c_dk;
+        begin
+            pencil_px = 13'd0;
+            c_out = (mode == 2'd1) ? 12'ha22 : (mode == 2'd2) ? 12'haab : 12'hb80;
+            c_lt  = (mode == 2'd1) ? 12'hf99 : (mode == 2'd2) ? 12'heef : 12'hfe8;
+            c_md  = (mode == 2'd1) ? 12'hf55 : (mode == 2'd2) ? 12'hdde : 12'hfd4;
+            c_dk  = (mode == 2'd1) ? 12'hd33 : (mode == 2'd2) ? 12'hccd : 12'hec3;
+            dyy = (ly > 4'd4) ? (ly - 4'd4) : (4'd4 - ly);
+            t = 10'd0; lim = 4'd0;
+            if (lx < len) begin
+                if (lx < 10'd5) begin                                   // eraser
+                    if (!((lx == 10'd0) && (ly == 4'd0 || ly == 4'd8)))
+                        pencil_px = {1'b1, (lx == 10'd0 || ly == 4'd0 || ly == 4'd8) ? 12'hc78 :
+                                           ((mode == 2'd2) ? 12'hddd : 12'hfab)};
+                end else if (lx < 10'd8) begin                          // metal ferrule
+                    pencil_px = {1'b1, (ly == 4'd0 || ly == 4'd8) ? 12'h778 : (lx == 10'd6) ? 12'h99a : 12'hccd};
+                end else if (lx + 10'd10 < len) begin                   // painted body
+                    pencil_px = {1'b1, (ly == 4'd0 || ly == 4'd8) ? c_out : (ly <= 4'd2) ? c_lt : (ly <= 4'd5) ? c_md : c_dk};
+                end else begin                                          // sharpened tip
+                    t = lx + 10'd10 - len;                              // 0..9
+                    lim = (4'd9 - t[3:0]) >> 1;
+                    if (dyy <= lim)
+                        pencil_px = {1'b1, (t >= 10'd7) ? 12'h444 : (dyy == lim) ? 12'hca8 : 12'hfdb};
+                end
+            end
+        end
+    endfunction
+
+    // 11x11 star sticker (drawn 2x)
+    function star11; input [3:0] lx, ly;
+        reg [10:0] r;
+        begin
+            case (ly)
+                4'd0:  r = 11'b00000100000;
+                4'd1:  r = 11'b00000100000;
+                4'd2:  r = 11'b00001110000;
+                4'd3:  r = 11'b11111111111;
+                4'd4:  r = 11'b01111111110;
+                4'd5:  r = 11'b00111111100;
+                4'd6:  r = 11'b00011111000;
+                4'd7:  r = 11'b00111111100;
+                4'd8:  r = 11'b00111011100;
+                4'd9:  r = 11'b01110001110;
+                4'd10: r = 11'b01000000010;
+                default: r = 11'd0;
+            endcase
+            star11 = (lx <= 4'd10) ? r[4'd10 - lx] : 1'b0;
+        end
+    endfunction
+
+    // move timer = pencil that gets shorter (6 px per second), grey when the timer is off
+    wire [9:0] tp_len  = (grade >= 3'd1) ? (10'd18 + {4'd0, move_time} * 10'd6) : 10'd138;
+    wire in_tp_box     = (scr1 == 3'd0) && (x1 >= 10'd24 && x1 < 10'd164 && y1 >= 10'd162 && y1 <= 10'd170);
+    wire [12:0] tp_px  = pencil_px(x1 - 10'd24, y1[3:0] - 4'd2, tp_len,
+                                   (grade == 3'd0) ? 2'd2 : (move_hurry && anim_cnt[3]) ? 2'd1 : 2'd0);
+
+    // ice timer = melting ice cube (3 px per second) with a growing puddle
+    wire [9:0] ic_w    = {4'd0, ice_time} * 10'd3;
+    wire in_ic_row     = (scr1 == 3'd0) && has_ice && (x1 >= 10'd24 && x1 < 10'd144);
+    wire [9:0] ic_lx   = x1 - 10'd24;
+    wire ic_block      = in_ic_row && (y1 >= 10'd225 && y1 <= 10'd234) && (ic_lx < ic_w) &&
+                         !((ic_lx == 10'd0 || ic_lx + 10'd1 == ic_w) && (y1 == 10'd225 || y1 == 10'd234));
+    wire ic_edge       = ic_block && (ic_lx == 10'd0 || ic_lx + 10'd1 == ic_w || y1 == 10'd225 || y1 == 10'd234);
+    wire ic_shine      = ic_block && ((y1 == 10'd227 && ic_lx >= 10'd2 && ic_lx < 10'd10) ||
+                                      (ic_lx == 10'd2 && y1 >= 10'd227 && y1 <= 10'd230));
+    wire ic_puddle     = in_ic_row && (y1 == 10'd235 || y1 == 10'd236) && (ic_lx + 10'd4 >= ic_w);
+
+    // pencil lying on the desk under the REPORT CARD
+    wire in_dp_box     = (scr1 == 3'd0) && (x1 >= 10'd20 && x1 < 10'd130 && y1 >= 10'd329 && y1 <= 10'd337);
+    wire [12:0] dp_px  = pencil_px(x1 - 10'd20, y1[3:0] - 4'd9, 10'd110, 2'd0);
+    wire dp_sh         = (scr1 == 3'd0) && (x1 >= 10'd23 && x1 < 10'd128 && y1 >= 10'd338 && y1 <= 10'd339);
+
+    // paper clip on the REPORT CARD, binder clip on the CHEAT SHEET
+    wire clip_o  = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd148, 10'd56, 10'd159, 10'd86, 4'd4, 3'd2);
+    wire clip_i  = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd151, 10'd61, 10'd156, 10'd81, 4'd2, 3'd2) &&
+                   !(y1 < 10'd66 && x1 >= 10'd155);
+    wire bc_body = (scr1 == 3'd0) && (x1 >= 10'd590 && x1 <= 10'd615 && y1 >= 10'd59 && y1 <= 10'd70) &&
+                   !(y1 == 10'd59 && (x1 < 10'd592 || x1 > 10'd613));
+    wire bc_hdl  = (scr1 == 3'd0) && (y1 >= 10'd53 && y1 <= 10'd58) &&
+                   ((x1 == 10'd594 || x1 == 10'd599 || x1 == 10'd606 || x1 == 10'd611) ||
+                    (y1 == 10'd53 && ((x1 >= 10'd594 && x1 <= 10'd599) || (x1 >= 10'd606 && x1 <= 10'd611))));
+
+    // washi tape across the two top corners of the board sheet
+    wire signed [10:0] wt_lx = $signed({1'b0, x1}) - 11'sd184;
+    wire signed [10:0] wt_rx = $signed({1'b0, x1}) - 11'sd453;
+    wire signed [10:0] wt_y  = $signed({1'b0, y1}) - 11'sd56;
+    wire signed [10:0] wl_a  = wt_lx - wt_y;
+    wire signed [10:0] wl_p  = wt_lx + wt_y;
+    wire signed [10:0] wr_a  = wt_rx + wt_y;
+    wire signed [10:0] wr_p  = wt_rx - wt_y;
+    wire tape_l  = (scr1 == 3'd0) && (y1 >= 10'd52) && (wl_p >= -11'sd7) && (wl_p <= 11'sd7) &&
+                   (wl_a >= -11'sd24) && (wl_a <= 11'sd14);
+    wire tape_r  = (scr1 == 3'd0) && (y1 >= 10'd52) && (wr_p >= -11'sd7) && (wr_p <= 11'sd7) &&
+                   (wr_a >= -11'sd14) && (wr_a <= 11'sd24);
+    wire [11:0] tape_rgb = (tape_l ? wl_a[2] : wr_a[2]) ? 12'hfbc : 12'hfde;
+
+    // ruler and eraser on the desk (right)
+    wire in_ruler   = (scr1 == 3'd0) && (x1 >= 10'd502 && x1 <= 10'd630 && y1 >= 10'd330 && y1 <= 10'd343);
+    wire [9:0] rl_x = x1 - 10'd506;
+    wire ruler_bd   = in_ruler && (x1 == 10'd502 || x1 == 10'd630 || y1 == 10'd330 || y1 == 10'd343);
+    wire ruler_tick = in_ruler && (x1 >= 10'd506 && x1 <= 10'd626) && (rl_x[2:0] == 3'd0) &&
+                      (y1 <= ((rl_x[4:0] == 5'd0) ? 10'd337 : (rl_x[3:0] == 4'd0) ? 10'd335 : 10'd333));
+    wire ruler_sh   = (scr1 == 3'd0) && (x1 >= 10'd504 && x1 <= 10'd632 && y1 >= 10'd344 && y1 <= 10'd345);
+    wire in_eraser  = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd556, 10'd350, 10'd597, 10'd362, 4'd2);
+    wire eraser_bd  = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd556, 10'd350, 10'd597, 10'd362, 4'd2, 3'd1);
+    wire eraser_sh  = (scr1 == 3'd0) && (x1 >= 10'd558 && x1 <= 10'd599 && y1 >= 10'd363 && y1 <= 10'd364);
+
+    // red check mark on every grade already passed (journey bar)
+    wire [9:0] ck_u = x1 - (jx0 + 10'd18);
+    wire [9:0] ck_v = y1 - 10'd4;
+    wire jcheck = (scr1 == 3'd0) && (x1 >= 10'd334 && x1 < 10'd526) && (jbox_i < grade) &&
+                  (x1 >= jx0 + 10'd18) && (x1 <= jx0 + 10'd29) && (y1 >= 10'd4) && (y1 <= 10'd14) &&
+                  (((ck_u <= 10'd4) && (ck_v == ck_u + 10'd4 || ck_v == ck_u + 10'd5)) ||
+                   ((ck_u >= 10'd4) && (ck_u + ck_v == 10'd12 || ck_u + ck_v == 10'd13)));
+
+    // "PASSED" rubber stamp on the REPORT CARD while a promotion is shown
+    wire in_stamp = stamp_on && (scr1 == 3'd0) && in_rbox(x1, y1, 10'd22, 10'd93, 10'd89, 10'd113, 4'd2);
+    wire stamp_bd = stamp_on && (scr1 == 3'd0) &&
+                    (in_rbox_edge(x1, y1, 10'd22, 10'd93, 10'd89, 10'd113, 4'd2, 3'd2) ||
+                     in_rbox_edge(x1, y1, 10'd25, 10'd96, 10'd86, 10'd110, 4'd1, 3'd1));
+
+    // star stickers next to the score slip for 2+ lines (3rd star for 3+)
+    wire [9:0] st1x = x1 - 10'd186, st1y = y1 - 10'd150;
+    wire [9:0] st2x = x1 - 10'd424, st2y = y1 - 10'd196;
+    wire [9:0] st3x = x1 - 10'd424, st3y = y1 - 10'd148;
+    wire star_on = show_pop && (fx_lines >= 5'd2) && (
+        ((x1 >= 10'd186 && x1 < 10'd208 && y1 >= 10'd150 && y1 < 10'd172) && star11(st1x[4:1], st1y[4:1])) ||
+        ((x1 >= 10'd424 && x1 < 10'd446 && y1 >= 10'd196 && y1 < 10'd218) && star11(st2x[4:1], st2y[4:1])) ||
+        ((fx_lines >= 5'd3) && (x1 >= 10'd424 && x1 < 10'd446 && y1 >= 10'd148 && y1 < 10'd170) && star11(st3x[4:1], st3y[4:1])));
+
+    // START cover sheet: score box (top right) and NAME / ID lines
+    wire cover_box   = (scr1 == 3'd1) && in_rbox_edge(x1, y1, 10'd456, 10'd58, 10'd543, 10'd110, 4'd2, 3'd2);
+    wire cover_lines = (scr1 == 3'd1) && (y1 == 10'd429) &&
+                       ((x1 >= 10'd208 && x1 <= 10'd360) || (x1 >= 10'd408 && x1 <= 10'd536));
+
     // Text color helpers
     wire [6:0] jcur_cc  = 7'd43 + ({4'd0, grade} * 7'd5);       // current grade box on the header strip
     wire tray_txt       = (y1 >= 10'd336 && y1 <= 10'd466 && x1 >= 10'd144 && x1 <= 10'd495);
@@ -1437,7 +1574,7 @@ module renderer (
             if (in_start_sh) rgb = C_SHADOW;
             if (in_start) begin
                 if (start_bd)          rgb = C_EDGE;
-                else if (start_hole)   rgb = 12'h864;
+                else if (start_hole)   rgb = 12'h8ab;
                 else if (start_margin) rgb = 12'hf99;
                 else if (ruled1 && y1 >= 10'd127 && y1 <= 10'd420) rgb = C_RULE;
                 else                   rgb = C_SHEET;
@@ -1445,6 +1582,7 @@ module renderer (
             if (in_start && x1 >= 10'd220 && x1 <= 10'd419 && y1 >= 10'd113 && y1 <= 10'd115)
                 rgb = C_RED; // red-pen title underline
             if (pen_ring1) rgb = C_RED;
+            if (cover_box || cover_lines) rgb = C_INK;
             if (start_cta) rgb = start_cta_bd ? C_INK : (anim_cnt[4] ? C_HL : C_HL2);
         end
 
@@ -1467,8 +1605,10 @@ module renderer (
                 else if (ruled1)        rgb = C_RULE;
                 else                    rgb = C_SHEET;
             end
-            if (move_bar_bg) rgb = move_bar_fg ? (move_hurry ? (anim_cnt[3] ? C_RED : C_ORANGE) : C_GREEN) : 12'hdde;
-            if (ice_bar_bg)  rgb = ice_bar_fg  ? C_ICE : 12'hdde;
+            // move timer pencil, melting ice cube
+            if (in_tp_box && tp_px[12]) rgb = tp_px[11:0];
+            if (ic_puddle) rgb = 12'hbdf;
+            if (ic_block)  rgb = ic_edge ? C_ICE : ic_shine ? 12'hfff : 12'hcef;
             // helper buttons: yellow sticky tabs when available, red while the hammer is active
             if (in_hbtn_s) rgb = hbtn_s_bd ? ((shuf_cnt != 2'd0) ? C_INK : 12'hbbc)
                                            : ((shuf_cnt != 2'd0) ? C_HL : 12'hdde);
@@ -1479,8 +1619,8 @@ module renderer (
             if (in_leg_sh) rgb = C_SHADOW;
             if (in_leg) begin
                 if (leg_border)         rgb = C_EDGE;
-                else if (y1 < 10'd80)   rgb = 12'hfe9;
-                else if (y1 == 10'd80)  rgb = 12'hdc6;
+                else if (y1 < 10'd80)   rgb = 12'hdfe;
+                else if (y1 == 10'd80)  rgb = 12'h9cb;
                 else if (ruled1)        rgb = C_RULE;
                 else                    rgb = C_SHEET;
             end
@@ -1600,10 +1740,11 @@ module renderer (
             // score slip for a line clear
             if (in_pop_sh)  rgb = 12'hbbc;
             if (in_pop_box) rgb = pop_bd ? C_RED : C_SHEET;
+            if (star_on)    rgb = anim_cnt[3] ? 12'hfc2 : 12'hfd5;
 
             // Bottom tray: manila folder + index cards
             if (in_tray_sh)   rgb = C_SHADOW;
-            if (in_tray_dock) rgb = tray_dock_bd ? 12'hb96 : 12'hdc9;
+            if (in_tray_dock) rgb = tray_dock_bd ? 12'hbbc : 12'hdde;
             if (in_slot) begin
                 if (slot_off)           rgb = slot_bd ? 12'hbbb : 12'hddd;
                 else if (slot_bd)       rgb = slot_sel ? C_RED : 12'hcba;
@@ -1617,6 +1758,23 @@ module renderer (
             // name tags on the desk
             if (in_tag_sh) rgb = C_SHADOW;
             if (in_tag)    rgb = C_SHEET;
+
+            // desk props: pencil, ruler, eraser, clips, washi tape, teacher marks
+            if (dp_sh)  rgb = C_SHADOW;
+            if (in_dp_box && dp_px[12]) rgb = dp_px[11:0];
+            if (ruler_sh) rgb = C_SHADOW;
+            if (in_ruler) rgb = ruler_tick ? 12'h355 : ruler_bd ? 12'h7bb : 12'hcfe;
+            if (eraser_sh) rgb = C_SHADOW;
+            if (in_eraser) begin
+                if (eraser_bd) rgb = (x1 < 10'd570) ? 12'hcab : C_INK;
+                else rgb = (x1 < 10'd570) ? 12'hfee : (y1 >= 10'd355 && y1 <= 10'd357) ? 12'hfff : 12'h47c;
+            end
+            if (tape_l || tape_r) rgb = tape_rgb;
+            if (clip_o || clip_i) rgb = 12'h889;
+            if (bc_hdl)  rgb = 12'haab;
+            if (bc_body) rgb = (y1 <= 10'd60) ? 12'h556 : (y1 == 10'd70) ? 12'h223 : 12'h334;
+            if (jcheck)  rgb = C_RED;
+            if (in_stamp) rgb = stamp_bd ? C_RED : ((x1[0] ^ y1[0]) ? 12'hfdd : C_SHEET);
         end
 
         // QUIZ screen: pop-quiz sheet
@@ -1693,17 +1851,17 @@ module renderer (
             end
         end
 
-        // Info card: what is new at this grade (state 19) as a big yellow memo with tape
+        // Info card: what is new at this grade (state 19) as a white sheet with washi tape
         if (is_info1) begin
             if (in_rbox(x1, y1, 10'd102, 10'd70, 10'd549, 10'd421, 4'd2)) rgb = C_SHADOW;
             if (in_rbox(x1, y1, 10'd96, 10'd64, 10'd543, 10'd415, 4'd2)) begin
-                if (in_rbox_edge(x1, y1, 10'd96, 10'd64, 10'd543, 10'd415, 4'd2, 3'd1)) rgb = 12'hdb4;
-                else if (y1 < 10'd110) rgb = 12'hfd6;
-                else if (ruled1)       rgb = 12'hed7;
-                else                   rgb = 12'hfe8;
+                if (in_rbox_edge(x1, y1, 10'd96, 10'd64, 10'd543, 10'd415, 4'd2, 3'd1)) rgb = C_EDGE;
+                else if (y1 < 10'd110) rgb = 12'hdef;
+                else if (ruled1)       rgb = C_RULE;
+                else                   rgb = C_SHEET;
             end
             if (x1 >= 10'd280 && x1 <= 10'd359 && y1 >= 10'd56 && y1 <= 10'd73)
-                rgb = (x1[0] ^ y1[0]) ? 12'heed : 12'hdcb;
+                rgb = x1[3] ? 12'hfbc : 12'hfde;
         end
         // No moves left: helper prompt over the board (state 23)
         if (is_stuck1) begin
@@ -1728,7 +1886,9 @@ module renderer (
 
         // Text overlays: ink on paper, red pen for warnings and teacher comments
         if (text_pix && scr1 != 3'd5) begin
-            if (in_info_card1)
+            if (stamp_txt)
+                rgb = C_RED_T;
+            else if (in_info_card1)
                 rgb = (cr1 == 5'd7) ? C_RED_T : (cr1 == 5'd22) ? (anim_cnt[4] ? C_GREEN_T : C_INK) : C_INK;
             else if (in_stuck_txt1)
                 rgb = (cr1 == 5'd9) ? C_RED_T : C_INK;

@@ -924,6 +924,13 @@ def gen_ui_text_rom():
     put(0, 28, 51, "SLOT 2")
 
     # ---- Screen 1: START ----
+    put(1, 4, 20, "CPE222")                  # exam cover header (left of the title)
+    put(1, 5, 20, "FINAL")
+    put(1, 6, 20, "PROJECT")
+    put(1, 4, 58, "SCORE")                   # score box (drawn by renderer.v)
+    put(1, 6, 60, "/ 2000")
+    put(1, 26, 20, "NAME:")                  # NAME / ID lines (drawn by renderer.v)
+    put(1, 26, 47, "ID:")
     center(1, 8,  "A GRADE-CLIMBING BLOCK PUZZLE")
     center(1, 10, "START GRADE:   (SW15-11)")
     center(1, 12, "F  >  D  >  C  >  B  >  A  >  PROF")
