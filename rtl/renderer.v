@@ -114,21 +114,40 @@ module renderer (
             end
         end
     end
+    // The page position only depends on the row, so it is worked out at the end of each line for the
+    // next line (x = 799) and registered: no extra logic on the pixel path. Without a slide, y and
+    // screen are used directly (testbenches that drive x / y freely see the old behaviour).
     wire [9:0] tr_o   = {1'b0, tr_off};
     wire [9:0] tr_top = 10'd480 - tr_o;
-    wire tr_ov = (tr_mode == 2'd1) ? ((y + tr_o) < 10'd480) :
-                 (tr_mode == 2'd2) ? (y >= tr_top) :
-                 (tr_mode == 2'd3) ? (y >= tr_o) : 1'b0;
-    wire [9:0] ye = !tr_ov ? y : (tr_mode == 2'd1) ? (y + tr_o) :
-                    (tr_mode == 2'd2) ? (y - tr_top) : (y - tr_o);
-    wire [4:0] scr_e = tr_ov ? ((tr_mode == 2'd1) ? 5'd13 : 5'd6) :
-                       (tr_mode == 2'd2) ? tr_base_code : screen;
-    // page edge line and a soft shadow on the screen underneath
-    wire tr_edge0 = tr_ov && (((tr_mode == 2'd1) && (ye == 10'd479)) || ((tr_mode != 2'd1) && (ye == 10'd0)));
-    wire tr_band0 = !tr_ov && (tr_mode != 2'd0) && (y < 10'd480) &&
-                    (((tr_mode == 2'd1) && (y < 10'd486 - tr_o)) ||
-                     ((tr_mode == 2'd2) && (y + 10'd5 >= tr_top)) ||
-                     ((tr_mode == 2'd3) && (y + 10'd5 >= tr_o)));
+    wire [9:0] y_nx   = (y >= 10'd524) ? 10'd0 : (y + 10'd1);
+    wire tr_ov_nx = (tr_mode == 2'd1) ? ((y_nx + tr_o) < 10'd480) :
+                    (tr_mode == 2'd2) ? (y_nx >= tr_top) :
+                    (tr_mode == 2'd3) ? (y_nx >= tr_o) : 1'b0;
+    wire [9:0] ye_nx = !tr_ov_nx ? y_nx : (tr_mode == 2'd1) ? (y_nx + tr_o) :
+                       (tr_mode == 2'd2) ? (y_nx - tr_top) : (y_nx - tr_o);
+    reg  [9:0] ye_r;
+    reg  [4:0] scr_e_r;
+    reg        tr_edge_r, tr_band_r;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            ye_r <= 10'd0; scr_e_r <= 5'd13; tr_edge_r <= 1'b0; tr_band_r <= 1'b0;
+        end else if (x == 10'd799) begin
+            ye_r      <= ye_nx;
+            scr_e_r   <= tr_ov_nx ? ((tr_mode == 2'd1) ? 5'd13 : 5'd6) :
+                         (tr_mode == 2'd2) ? tr_base_code : screen;
+            // page edge line and a soft shadow on the screen underneath
+            tr_edge_r <= tr_ov_nx && (((tr_mode == 2'd1) && (ye_nx == 10'd479)) || ((tr_mode != 2'd1) && (ye_nx == 10'd0)));
+            tr_band_r <= !tr_ov_nx && (tr_mode != 2'd0) && (y_nx < 10'd480) &&
+                         (((tr_mode == 2'd1) && (y_nx < 10'd486 - tr_o)) ||
+                          ((tr_mode == 2'd2) && (y_nx + 10'd5 >= tr_top)) ||
+                          ((tr_mode == 2'd3) && (y_nx + 10'd5 >= tr_o)));
+        end
+    end
+    wire       tr_on    = (tr_mode != 2'd0);
+    wire [9:0] ye       = tr_on ? ye_r : y;
+    wire [4:0] scr_e    = tr_on ? scr_e_r : screen;
+    wire       tr_edge0 = tr_on && tr_edge_r;
+    wire       tr_band0 = tr_on && tr_band_r;
 
     // Screen group mapping: 0=PLAY, 1=START, 2=QUIZ, 3=OVER, 4=WIN
     wire [2:0] scr_grp_w = (scr_e == 5'd13) ? 3'd1 :
@@ -576,6 +595,13 @@ module renderer (
         end
     end
     wire [3:0] bsth, bshu, bste, bson;
+    // frames since GAME OVER appeared (drives the grading animation further down)
+    reg [7:0] over_t;                                          // frames since GAME OVER appeared
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) over_t <= 8'd0;
+        else if (screen != 5'd14) over_t <= 8'd0;
+        else if (frame_tk && over_t != 8'hff) over_t <= over_t + 8'd1;
+    end
     bin2bcd u_best (.bin(best_sc), .th(bsth), .hu(bshu), .te(bste), .on(bson));
 
     wire [13:0] cut_show_sc = (fx_phase >= 5'd16) ? cut_new_score : cut_old_score;
@@ -1276,14 +1302,6 @@ module renderer (
     wire [2:0] cidx1 = color[cell_id1 * 3 +: 3];
     wire occ_cell1   = occupied[cell_id1];
     wire ice_cell1   = ice[cell_id1];
-    wire slap_cell1  = (slap_t != 4'd0) && slap_mask[cell_id1];
-    wire [2:0] nt_in = slap_cell1 ? slap_in : 3'd0;
-    wire [4:0] nt_lx = cx1 - {2'd0, nt_in};
-    wire [4:0] nt_ly = cy1 - {2'd0, nt_in};
-    wire nt_inside   = (cx1 >= {2'd0, nt_in}) && (cx1 <= 5'd31 - {2'd0, nt_in}) &&
-                       (cy1 >= {2'd0, nt_in}) && (cy1 <= 5'd31 - {2'd0, nt_in});
-    wire [11:0] nt_px = note_tile(cidx1, nt_lx, nt_ly, 6'd32 - {2'd0, nt_in, 1'b0});
-    wire slap_flash  = slap_cell1 && (slap_t == 4'd6 || slap_t == 4'd5);
     wire sel_none    = (sel_sw == 2'd3);
     wire sel_used    = sel_none ? 1'b1 : slot_used[sel_sw];
     wire ghost_show  = (scr_e == 5'd1) && !sel_none && !sel_used;
@@ -1299,6 +1317,13 @@ module renderer (
     wire [4:0] ex1 = (cx1 < 5'd16) ? cx1 : (5'd31 - cx1);
     wire [4:0] ey1 = (cy1 < 5'd16) ? cy1 : (5'd31 - cy1);
     wire [4:0] edge_d1 = (ex1 < ey1) ? ex1 : ey1;
+    // newly placed note: grows from the cell centre with a dark rim, then flashes once
+    wire slap_cell1  = (slap_t != 4'd0) && slap_mask[cell_id1];
+    wire [2:0] nt_in = slap_cell1 ? slap_in : 3'd0;
+    wire nt_inside   = (edge_d1 >= {2'd0, nt_in});           // grows from the cell centre
+    wire nt_rim      = (nt_in != 3'd0) && (edge_d1 == {2'd0, nt_in});
+    wire [11:0] nt_px = nt_rim ? nt_dark(cidx1) : note_tile(cidx1, cx1, cy1, 6'd32);
+    wire slap_flash  = slap_cell1 && (slap_t == 4'd6 || slap_t == 4'd5);
     // pencil dashes for the ghost outline
     wire [4:0] cx_d = cx1 + 5'd2;
     wire [4:0] cy_d = cy1 + 5'd2;
@@ -1750,12 +1775,6 @@ module renderer (
 
     // ---------------- GAME OVER: the teacher grades the paper ----------------
     // lines are written in one by one, the grade is circled in red pen, then a GRADED stamp slams down
-    reg [7:0] over_t;                                          // frames since GAME OVER appeared
-    always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) over_t <= 8'd0;
-        else if (screen != 5'd14) over_t <= 8'd0;
-        else if (frame_tk && over_t != 8'hff) over_t <= over_t + 8'd1;
-    end
     // timing (frames): row 13 from 6, circle 24..46, row 15 from 30, row 17 from 50,
     //                  stamp 72..77 (lands at 78), row 19 at 84 -> done in about 1.4 s
     wire [7:0] ov_t13 = (over_t > 8'd6)  ? (over_t - 8'd6)  : 8'd0;
