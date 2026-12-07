@@ -12,7 +12,7 @@
 |---|---|
 | `top` | Wires everything, pins, switch / button edges, LED outputs |
 | `input_conditioner` | Debounces the 5 buttons, 1-clock pulse per press |
-| `ps2_hid` | USB mouse or keyboard on J5 (the board's PS/2 bridge): cursor, buttons, keys |
+| `ps2_hid` | USB mouse on J5 (through the board's USB-to-PS/2 bridge): cursor and buttons. It can also read a keyboard, but the game is played with the mouse only, so no screen or document uses keys |
 | `game_ctrl` | **The only module that changes the game.** Main state machine (below) |
 | `level_ctrl` | Grade from the score (F 0, D 150, C 400, B 750, A 1200) and which hazards are on |
 | `score_unit` | Score register: add, subtract with a floor, reset to a grade start |
@@ -52,7 +52,7 @@ START → PLAY → PLACE → CLEAR (+ clear animation) → BOMB / HAZARD / LEVEL
 
 ## Why some things differ from the proposal
 
-- **Slot select on SW1 / SW2 / SW3:** the proposal used `SW[1:0]` = 00 / 01 / 10, which is slow to set during a timed move. One switch per slot (flip either way) is faster. The mouse and keyboard became the main controls.
+- **Slot select on SW1 / SW2 / SW3:** the proposal used `SW[1:0]` = 00 / 01 / 10, which is slow to set during a timed move. One switch per slot (flip either way) is faster. The mouse became the main control.
 - **Easier play, same numbers:** every number in the proposal (20 s timer, 3 ice cells for 40 s every 5 moves, 8-move bomb, 15 s quiz, scoring, grade thresholds) is unchanged. New tray blocks favour small shapes, and players get SHUFFLE and HAMMER helpers, because the game felt too hard when we played it.
 - **No give-up while a helper is left:** players forgot the helpers, so the "no block fits" prompt makes them use one first.
 - **Auto play (SW7) never ends in GAME OVER:** it is for showing the whole game in the demo. When the board is too full even for a free SHUFFLE, it clears the two middle rows.
@@ -60,5 +60,5 @@ START → PLAY → PLACE → CLEAR (+ clear animation) → BOMB / HAZARD / LEVEL
 
 ## Verification
 
-- 26 self-checking testbenches (`scripts/run_tests.sh`): every module plus full-game runs with mouse, keyboard, helpers, quiz, auto play. All PASS.
+- 26 self-checking testbenches (`scripts/run_tests.sh`): every module plus full-game runs with mouse, buttons, helpers, quiz, auto play. All PASS.
 - Vivado 2024.2 build: met timing on an earlier version of this design (WNS +5.2 ns at 25 MHz). Re-run `scripts/build.tcl` after changes and check WNS >= 0.

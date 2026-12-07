@@ -789,13 +789,13 @@ def gen_font_rom():
 STUCK_TEXT = [
     "NO BLOCK FITS ANYWHERE!",
     "",
-    "R / SW9 / SHUF BUTTON = SHUFFLE",
-    "H / SW8 / HAMR BUTTON = HAMMER",
+    "SHUF BUTTON / SW9 = SHUFFLE",
+    "HAMR BUTTON / SW8 = HAMMER",
     "USE ONE TO KEEP PLAYING!",
 ]
 
 # Info cards shown when a new grade starts (state 19), max 52 characters per line, 16 lines
-_CTA = "            CLICK / SPACE / BTNC TO CONTINUE"
+_CTA = "                CLICK / BTNC TO CONTINUE"
 INFO_TEXT = [
     [   # grade F (only from the PPEEM / SW6 rules card, state 25)
         "THE BASICS:",
@@ -827,7 +827,7 @@ INFO_TEXT = [
         "   A ROW OR COLUMN WITH ICE CANNOT CLEAR.",
         "   TIP: BUILD AROUND IT UNTIL IT MELTS.",
         "",
-        "HELPERS: SHUFFLE (R / SW9)   HAMMER (H / SW8)",
+        "HELPERS: SHUFFLE (SW9)   HAMMER (SW8)",
         "   CLEAR 2 LINES AT ONCE  = +1 SHUFFLE",
         "   DEFUSE A BOMB          = +1 HAMMER   (MAX 3)",
         "",
@@ -930,7 +930,7 @@ def gen_ui_text_rom():
     put(0, 14, 63, "RED GHOST")
     put(0, 15, 63, "CANNOT FIT")
     put(0, 17, 60, "MOUSE: DRAG BLOCK")
-    put(0, 18, 60, "KEYBD: WASD/SPC/1")
+    put(0, 18, 60, "SW1-3: PICK SLOT")
     put(0, 19, 60, "SW15-11: DEMO F-A")
     put(0, 22, 2,  "J5:")
     put(0, 28, 7,  "GOOSE")
@@ -954,20 +954,20 @@ def gen_ui_text_rom():
     center(1, 10, "START GRADE:   (SW15-11)")
     center(1, 12, "F  >  D  >  C  >  B  >  A  >  PROF")
     put(1, 13, 21, "MOUSE DRAG : DRAG BLOCK TO BOARD")
-    put(1, 14, 21, "USB KEYBD  : WASD/ARROWS SPACE 1-3")
-    put(1, 15, 21, "BTN/SW1-3  : BACKUP MOVE AND TRAY")
+    put(1, 14, 21, "MOUSE CLICK: PLAY / SUBMIT / RULES")
+    put(1, 15, 21, "BTN / SW1-3: BACKUP MOVE AND SLOT")
     put(1, 16, 21, "SW[15:11]  : DEMO CHEAT F TO A")
-    put(1, 17, 21, "SW9 / SW8  : SHUFFLE / HAMMER (R / H)")
+    put(1, 17, 21, "SW9 / SW8  : SHUFFLE / HAMMER")
     put(1, 18, 21, "SW7 / SW10 : AUTO PLAY / MUTE AUDIO")
     put(1, 19, 21, "CPU RESET  : RESTART GAME")
-    center(1, 21, "CLICK / SPACE / BTNC TO PLAY!")
+    center(1, 21, "CLICK / BTNC TO PLAY!")
     center(1, 24, "USB J5: WAIT...  ")
 
     # ---- Screen 2: QUIZ ----
     put(2, 1, 66, "GRADE")
-    center(2, 16, "YOUR ANSWER (SW3-SW0 / Z-V):     ")
+    center(2, 16, "YOUR ANSWER (CLICK / SW3-0):     ")
     center(2, 18, "TIME LEFT:   S")
-    center(2, 21, "CLICK / SPACE / BTNC TO SUBMIT")
+    center(2, 21, "CLICK / BTNC TO SUBMIT")
     center(2, 23, "CORRECT: +30 | WRONG/TIME: DROP   TO  ")
 
     # ---- Screen 3: GAME OVER ----

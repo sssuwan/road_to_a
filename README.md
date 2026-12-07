@@ -30,8 +30,7 @@ Full rules: [docs/CONTROLS.md](docs/CONTROLS.md). The original proposal: [docs/s
 
 | Input | Action |
 |---|---|
-| USB mouse on J5 | Drag a block from the tray to the board, click to start / continue / submit, click PPEEM for the rules card |
-| USB keyboard on J5 | `WASD` / arrows move, `1 2 3` select a slot, `Space` / `Enter` place / confirm, `Z X C V` quiz bits, `R` SHUFFLE, `H` HAMMER |
+| USB mouse on J5 | Drag a block from the tray to the board, click to start / continue, click the quiz switches and SUBMIT, click SHUF / HAMR for helpers, click PPEEM for the rules card |
 | `BTNU / BTND / BTNL / BTNR` | Move the cursor |
 | `BTNC` | Place / confirm / submit |
 | `SW1 / SW2 / SW3` | Select tray SLOT 1 / 2 / 3 (flip either way) |
@@ -84,7 +83,7 @@ docs/           CONTROLS.md (rules and controls), DESIGN.md (how it works), INTE
 
 ## Changes from the proposal
 
-- Tray slot select moved from `SW[1:0]` (00 / 01 / 10) to one switch per slot, `SW1 / SW2 / SW3`, which is easier to use. A USB mouse and keyboard were added as the main controls; the buttons still work.
+- Tray slot select moved from `SW[1:0]` (00 / 01 / 10) to one switch per slot, `SW1 / SW2 / SW3`, which is easier to use. A USB mouse was added as the main control; the buttons and switches still work.
 - Easier play without changing any rule number: new tray blocks favour small shapes, and the SHUFFLE / HAMMER helpers were added.
 - Added for the demo: auto play (`SW7`), rules card (`SW6` / PPEEM), grade jump switches, exam-paper theme, sound effects.
 
