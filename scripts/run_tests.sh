@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Run every self-checking testbench with locally-built Icarus Verilog.
+# Run every self-checking testbench with Icarus Verilog (prints PASS / FAIL per module).
 set -u
 cd "$(dirname "$0")/.." || exit 1
+# use a local build in ~/.local/iverilog if there is one, otherwise iverilog / vvp from PATH
 IVDIR="$HOME/.local/iverilog/bin"
-IVERILOG="$IVDIR/iverilog"
-VVP="$IVDIR/vvp"
+if [ -x "$IVDIR/iverilog" ]; then IVERILOG="$IVDIR/iverilog"; VVP="$IVDIR/vvp"; else IVERILOG=iverilog; VVP=vvp; fi
 mkdir -p sim
 fail=0
 shopt -s nullglob

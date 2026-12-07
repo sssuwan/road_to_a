@@ -1,20 +1,6 @@
-# Road to A — Project Specification (CPE222 Final Project, Group G11)
+# Road to A — Project Proposal (CPE222 Final Project, Group G11)
 
-> **Purpose of this file:** the full project proposal converted to Markdown, plus an *Agent Briefing* (Section 0) for whoever implements it. Treat this as the source of truth. Images referenced as `[IMG-1..3]` are sent alongside this file (see Section 14).
-
----
-
-## 0. Agent Briefing (read first)
-
-- **What it is:** a single-player 8×8 block-puzzle (Block Blast style) written in **Verilog**, targeting a **Digilent Nexys A7-100T**, output on **VGA 640×480 @ 60 Hz**. The student starts at grade **F** and climbs to **A**; each grade adds a hardware hazard.
-- **Language / tools:** Verilog (VHDL allowed, Verilog recommended). Vivado for synthesis (lab PCs); simulation at home with **Icarus Verilog + GTKWave**. So keep the code Icarus-compatible (plain Verilog-2001 style, avoid SystemVerilog-only features in modules that must be simulated).
-- **Clocking rule:** a single **25 MHz** clock from `clk_gen` for the entire design (also the VGA pixel clock). No second clock domain. Slow events use the **1 Hz tick** from `tick_gen` (a one-clock enable pulse), not a divided clock.
-- **State ownership rule:** only `game_ctrl` changes game state. The video path and 7-segment path **only read** it.
-- **Reuse (given):** `clk_gen.v` (MMCM 100→25 MHz) and `vga_sync` come from LAB10 — do not redesign them unless asked.
-- **Simulation speed:** `tick_gen` has parameter `TICK_CYCLES` = `25_000_000` on board, `10` in simulation (so a 40 s timer = 400 clocks).
-- **Build order (promised → stretch):** base game → grades and timers → freeze → bomb and quiz → extras (rotate90, LD16 warning, audio).
-- **Verification:** self-checking testbenches printing `PASS` for every main module + full-game test. After every Vivado build check **WNS ≥ 0**.
-- **Keep answers FSM-ready:** the FSM tables in Section 8 are the authoritative state/transition lists; when asked to generate an FSM, derive it from there.
+> The submitted project proposal in Markdown. The final game follows it; changes made during the build are listed in the README ("Changes from the proposal").
 
 ---
 
@@ -104,7 +90,10 @@ Score saturates at 9999.
 
 ---
 
-## 4. Screen Layout (see `[IMG-1]`, `[IMG-2]`)
+## 4. Screen Layout
+
+![Play screen in the proposal](proposal_play_screen.png)
+![Quiz screen in the proposal](proposal_quiz_screen.png)
 
 **Screen 1 — play screen** (example: grade B with ice and a bomb). Contents: `SCORE 0820`, `GRADE B`, `NEXT: A AT 1200`, `MOVE TIME 17 s`, `BOMB: 5 MOVES`, `ICE MELTS IN 32 s`; top journey bar `F – D – C – [B = YOU] – A – stick-figure PROF`; legend (frozen/ice cell = blue, bomb = red circle with moves left, ghost = green outline); note "row is full, but ice stops it being cleared"; tray with 3 slots labelled `slot 0`, `slot 1 (selected)`, `slot 2`.
 
@@ -153,7 +142,9 @@ No external modules on the 3.3 V I/O pins.
 
 ---
 
-## 6. Module Diagram (see `[IMG-3]`)
+## 6. Module Diagram
+
+![Module diagram in the proposal](proposal_module_diagram.png)
 
 Block layout (top → bottom):
 
@@ -302,27 +293,3 @@ States: F, D, C, B, A (+ WIN decided by `game_ctrl` at 2000). Up-thresholds: F�
 | 3. Phachara Nimittakunchai | `board_reg`, `shape_rom`, `placement_check`, `line_clear`, `freeze_ctrl`, `bomb_ctrl`, `lfsr16`, game-over search, `rotate90` (stretch) |
 | 4. Suphakan Suwan | Game-rule spec, `quiz_gen`, testbenches (every module + full game), GitHub repo + README, report and demo video lead |
 | 5. Sutharos Siriton | `vga_sync`, `renderer`, journey bar, quiz/win/game-over screens, `font_rom`, `text_layer` |
-
----
-
-## 15. Images to Send with This File
-
-| Tag | Source | What to crop | Why the agent needs it |
-|-----|--------|--------------|------------------------|
-| `[IMG-1]` | PDF page 2 | "Play screen at grade B: ice blocks a full row, a bomb counts down" | Layout of score/grade/timers panel, journey bar, board, ghost, ice, bomb, tray, legend — needed for `renderer` / `text_layer` |
-| `[IMG-2]` | PDF page 3 (top) | "Quiz screen after an explosion" | Layout of quiz box, text lines, colours |
-| `[IMG-3]` | PDF page 4 | "Buttons drive one game FSM; hazards and the quiz plug into it" | Module hierarchy and signal flow for `top` wiring and FSM interfaces |
-
-No other images are needed; all tables (grades, FSM, hazards, I/O) are fully captured as text above.
-
----
-
-## 16. Open Questions / Ambiguities to Confirm Before Coding
-
-1. **Ice at grade C:** hazard table says ice appears in D, B, A (not C); the grade table adds Freeze at D and "Freeze and Bomb together" at B. Implement per hazard table.
-2. **Grade A and ice:** grade table only mentions bomb-immediate for A, but hazard rules include ice for A (inherited from B). Implement ice at A.
-3. **Quiz demotion at the lowest bomb grade:** demote C → D (grade − 1); no demotion below F.
-4. **Move timer at grade F:** none (starts at D).
-5. **Quiz op encoding, tray slot x-positions, shape list (16 shapes) and 3-bit colour palette** are not specified — must be defined (shape set should include at least the 2×2 square, 1×4 vertical bar, and L-shape seen in IMG-1).
-6. **SW[1:0] = 11** means no block selected; BTNC while no block / non-fitting position does nothing.
-7. **Score thresholds on demotion:** score resets to the demoted grade's start score (F 0, D 150, C 400, B 750, A 1200).

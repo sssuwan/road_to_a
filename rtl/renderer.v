@@ -159,7 +159,7 @@ module renderer (
     // -----------------------------------------------------------------------
     // BRAM ROMs (Stage 0 -> Stage 1 synchronous read)
     // -----------------------------------------------------------------------
-    (* rom_style = "block" *) reg [7:0] ui_text_rom [0:16383];
+    (* rom_style = "block" *) reg [7:0] ui_text_rom [0:32767];
     (* rom_style = "block" *) reg [4:0] sprite_rom  [0:16383];
     initial begin
         $readmemh("ui_text_rom.mem", ui_text_rom);
@@ -177,7 +177,8 @@ module renderer (
 
     // Info card (state 19): "new at this grade" text, ROM 12288 + (grade-1)*1024 + row*64 + col
     // Stuck box (state 23): "no moves" text, ROM 12000 + row*64 + col   (both written by gen_assets.py)
-    wire is_info0     = (scr_e == 5'd19) && (grade != 3'd0);
+    // info card: new grade (state 19, D..A) or the rules card of the current grade (state 25, F..A)
+    wire is_info0     = ((scr_e == 5'd19) && (grade != 3'd0)) || (scr_e == 5'd25);
     wire is_stuck0    = (scr_e == 5'd23);
     wire in_info_card0 = is_info0 && (x >= 10'd90 && x <= 10'd549 && ye >= 10'd58 && ye <= 10'd421);
     wire in_info_txt0  = is_info0 && (cr0 >= 5'd7 && cr0 <= 5'd22 && cc0 >= 7'd14 && cc0 <= 7'd65);
@@ -185,11 +186,11 @@ module renderer (
     wire in_stuck_txt0 = is_stuck0 && (cr0 >= 5'd9 && cr0 <= 5'd13 && cc0 >= 7'd24 && cc0 <= 7'd55);
     wire [4:0]  info_r0 = cr0 - 5'd7;
     wire [6:0]  info_c0 = cc0 - 7'd14;
-    wire [2:0]  info_g0 = grade - 3'd1;
+    wire [2:0]  info_g0 = grade;
     wire [4:0]  stuck_r0 = cr0 - 5'd9;
     wire [6:0]  stuck_c0 = cc0 - 7'd24;
-    wire [13:0] text_addr0 = in_info_txt0  ? (14'd12288 + {2'd0, info_g0[1:0], 10'd0} + {5'd0, info_r0[3:0], 6'd0} + {8'd0, info_c0[5:0]}) :
-                             in_info_card0 ? 14'd12351 :                       // a space (col 63 is never used)
+    wire [14:0] text_addr0 = in_info_txt0  ? {2'b10, info_g0, info_r0[3:0], info_c0[5:0]} :   // 16384 + grade*1024 + row*64 + col
+                             in_info_card0 ? 15'd16447 :                       // a space (col 63 is never used)
                              in_stuck_txt0 ? (14'd12000 + {5'd0, stuck_r0[2:0], 6'd0} + {8'd0, stuck_c0[5:0]}) :
                              play_addr0;
     wire no_spr0 = in_info_card0 || in_stuck_box0;
@@ -198,11 +199,14 @@ module renderer (
     wire is_cut0 = (scr_e == 5'd18) && (cut_mode != 2'd0);
     wire in_cut_card0 = is_cut0 && (x >= 10'd128 && x <= 10'd511 && ye >= 10'd74 && ye <= 10'd395);
 
-    wire in_board0 = (x >= 10'd192 && x < 10'd448 && ye >= 10'd64 && ye < 10'd320);
-    wire [2:0] bcol0 = x[9:5] - 3'd6;
+    // grade A: the board shakes 2 px left / right during the 3 s rotation warning
+    wire rot_shk0 = (grade == 3'd4) && (rot_time <= 6'd3) && (rot_time != 6'd0) && (scr_e == 5'd1);
+    wire [9:0] xb = !rot_shk0 ? x : anim_cnt[2] ? (x - 10'd2) : (x + 10'd2);
+    wire in_board0 = (xb >= 10'd192 && xb < 10'd448 && ye >= 10'd64 && ye < 10'd320);
+    wire [2:0] bcol0 = xb[9:5] - 3'd6;
     wire [2:0] brow0 = ye[9:5] - 3'd2;
     wire [5:0] cell_id0 = {brow0, bcol0};
-    wire [4:0] cx0 = x[4:0];
+    wire [4:0] cx0 = xb[4:0];
     wire [4:0] cy0 = ye[4:0];
     wire in_pop0   = (scr_e == 5'd17) && (x >= 10'd204 && x <= 10'd438 && ye >= 10'd166 && ye <= 10'd212);
     // "POP QUIZ" alarm clock: shakes left/right when it has 2 moves or less
@@ -219,7 +223,10 @@ module renderer (
     wire in_blast_quiz0 = (scr_grp_w == 3'd2) && (ye >= 10'd94 && ye < 10'd118) &&
                           ((x >= qb_xl0 && x < qb_xl0 + 10'd24) || (x >= qb_xr0 && x < qb_xr0 + 10'd24));
     wire in_prof_win0   = (scr_grp_w == 3'd4) && (x >= 10'd132 && x < 10'd196 && ye >= 10'd196 && ye < 10'd260);
-    wire in_trophy_win0 = (scr_grp_w == 3'd4) && (x >= 10'd452 && x < 10'd500 && ye >= 10'd204 && ye < 10'd252);
+    // WIN: the goose graduates (cap, gown, diploma) in place of the trophy; GAME OVER: jobless goose on the desk
+    //   both drawn 3x (96x96); x / 3 = (x * 43) >> 7, exact for 0..95
+    wire in_grad_win0   = (scr_grp_w == 3'd4) && (x >= 10'd424 && x < 10'd520 && ye >= 10'd166 && ye < 10'd262);
+    wire in_jobless0    = (scr_grp_w == 3'd3) && (x >= 10'd64 && x < 10'd160 && ye >= 10'd350 && ye < 10'd446);
 
     // Idle corner mascots on PLAY (bottom-left Goose 64x64, bottom-right PPeem 64x64)
     //   Goose hops for joy during a line clear; PPeem shakes when the bomb or the move timer is about to run out
@@ -262,7 +269,11 @@ module renderer (
     wire [9:0] sx_lb = x - 10'd472, sy_lb = ye - 10'd128;
     wire [9:0] sx_bq = (x < 10'd320) ? (x - qb_xl0) : (x - qb_xr0), sy_bq = ye - 10'd94;
     wire [9:0] sx_pw = (x - 10'd132) >> 1, sy_pw = (ye - 10'd196) >> 1;
-    wire [9:0] sx_tw = (x - 10'd452) >> 1, sy_tw = (ye - 10'd204) >> 1;
+    wire [9:0] dx_g3 = in_grad_win0 ? (x - 10'd424) : (x - 10'd64);     // grad / jobless share one /3
+    wire [9:0] dy_g3 = in_grad_win0 ? (ye - 10'd166) : (ye - 10'd350);
+    wire [12:0] mx_g3 = {6'd0, dx_g3[6:0]} * 13'd43;
+    wire [12:0] my_g3 = {6'd0, dy_g3[6:0]} * 13'd43;
+    wire [4:0] sx_g3 = mx_g3[11:7], sy_g3 = my_g3[11:7];
     wire [4:0] bx_bb = cx0 - bb_org0, by_bb = cy0 - 5'd4;
     wire [9:0] sx_cg = x - 10'd40,  sy_cg = ye - y_cg0;
     wire [9:0] sx_cp = x - x_cp0,   sy_cp = ye - y_cp0;
@@ -308,9 +319,12 @@ module renderer (
         end else if (in_prof_win0) begin
             spr_active0 = 1'b1;
             spr_addr0 = 14'h0000 + ({9'd0, sy_pw[4:0]} << 5) + {9'd0, sx_pw[4:0]};
-        end else if (in_trophy_win0) begin
+        end else if (in_grad_win0) begin
             spr_active0 = 1'b1;
-            spr_addr0 = 14'h0880 + (sy_tw[4:0] * 14'd24) + {9'd0, sx_tw[4:0]};
+            spr_addr0 = 14'h1800 + {4'd0, sy_g3, sx_g3};
+        end else if (in_jobless0) begin
+            spr_active0 = 1'b1;
+            spr_addr0 = 14'h1C00 + {4'd0, sy_g3, sx_g3};
         end
     end
 
@@ -677,7 +691,8 @@ module renderer (
     wire in_cut_mask1 = is_cut1 && (x1 >= 10'd118 && x1 <= 10'd519 && y1 >= 10'd70 && y1 <= 10'd403);
 
     wire has_ice = (|ice);
-    wire is_info1      = (scr_e == 5'd19) && (grade != 3'd0);
+    wire is_info1      = ((scr_e == 5'd19) && (grade != 3'd0)) || (scr_e == 5'd25);
+    wire is_rules1     = (scr_e == 5'd25);
     wire is_stuck1     = (scr_e == 5'd23);
     wire is_hammer1    = (scr_e == 5'd21);
     wire in_info_card1 = is_info1 && (x1 >= 10'd90 && x1 <= 10'd549 && y1 >= 10'd58 && y1 <= 10'd421);
@@ -699,6 +714,7 @@ module renderer (
     localparam [8*20-1:0] STR_STUCK  = "STUCK! USE HELPER   ";
     localparam [8*20-1:0] STR_AUTO   = "AUTO PLAY (SW7)     ";
     localparam [8*20-1:0] STR_INFO   = "GRADE ?  NEW RULES! ";
+    localparam [8*20-1:0] STR_RULES  = "GRADE ?  THE RULES  ";
     function [7:0] str20; input [8*20-1:0] str; input [4:0] i;
         begin str20 = str[8*(19 - i) +: 8]; end
     endfunction
@@ -711,6 +727,9 @@ module renderer (
     wire [8*20-1:0] over_note = (final_grade == 3'd1) ? NOTE_D : (final_grade == 3'd2) ? NOTE_C :
                                 (final_grade == 3'd3) ? NOTE_B : (final_grade == 3'd4) ? NOTE_A : NOTE_F;
     wire rot_warn = (scr1 == 3'd0) && (grade == 3'd4) && (rot_time <= 6'd3) && (rot_time != 6'd0);
+    // big "ROTATE IN n!" banner over the board while playing (same place as the line-clear slip)
+    wire rot_banner = rot_warn && (scr_e == 5'd1);
+    localparam [8*12-1:0] STR_ROTIN = "ROTATE IN 0!";
 
     function [7:0] ahex; input [3:0] d;
         begin ahex = (d < 4'd10) ? {4'h3, d} : (8'h41 + {4'd0, d - 4'd10}); end
@@ -1133,7 +1152,7 @@ module renderer (
                     end
                 end else if (is_info1 && br1 == 4'd2 && bc1 >= 6'd11 && bc1 <= 6'd29) begin
                     // Info card title: "GRADE X  NEW RULES!"
-                    hch = (bc1 == 6'd17) ? gletter(grade) : str20(STR_INFO, bc1 - 6'd11);
+                    hch = (bc1 == 6'd17) ? gletter(grade) : str20(is_rules1 ? STR_RULES : STR_INFO, bc1 - 6'd11);
                 end else if (is_cut1 && br1 == 4'd9) begin
                     // Cutscene Center Big Score (y=300..331): "SCORE XXXX" (+ delta sign after phase 16)
                     case (bc1)
@@ -1144,6 +1163,9 @@ module renderer (
                         6'd24: hch = (fx_phase >= 5'd16) ? ((cut_mode == 2'd1) ? 8'h2B : 8'h2D) : 8'h20;
                         6'd25: hch = (fx_phase >= 5'd16) ? 8'h21 : 8'h20;
                     endcase
+                end else if (rot_banner && br1 == 4'd5 && bc1 >= 6'd14 && bc1 <= 6'd25) begin
+                    // grade A: "ROTATE IN 3!" countdown over the board
+                    hch = (bc1 == 6'd24) ? adig(ron) : STR_ROTIN[8*(11 - (bc1 - 6'd14)) +: 8];
                 end else if (show_pop && br1 == 4'd5 && bc1 >= 6'd14 && bc1 <= 6'd26) begin
                     // line-clear score slip: "+NNN WORD" (number right-aligned at bc 17, word from bc 19)
                     case (bc1)
@@ -1227,11 +1249,12 @@ module renderer (
     wire head_pix = br_ok && hbits[3'd7 - hcol];
 
     // Bomb cell countdown digit (inside 24x24 bomb sphere on board)
-    wire inb1 = (x1 >= 10'd192 && x1 < 10'd448 && y1 >= 10'd64 && y1 < 10'd320);
-    wire [2:0] bcol1 = x1[9:5] - 3'd6;
+    wire [9:0] xb1 = !rot_banner ? x1 : anim_cnt[2] ? (x1 - 10'd2) : (x1 + 10'd2);
+    wire inb1 = (xb1 >= 10'd192 && xb1 < 10'd448 && y1 >= 10'd64 && y1 < 10'd320);
+    wire [2:0] bcol1 = xb1[9:5] - 3'd6;
     wire [2:0] brow1 = y1[9:5] - 3'd2;
     wire [5:0] cell_id1 = {brow1, bcol1};
-    wire [4:0] cx1 = x1[4:0];
+    wire [4:0] cx1 = xb1[4:0];
     wire [4:0] cy1 = y1[4:0];
     wire bomb_cell1 = (scr1 == 3'd0) && inb1 && bomb_active && (cell_id1 == bomb_pos);
     wire [7:0] bdig_ch = {4'h3, bomb_count};
@@ -1273,9 +1296,9 @@ module renderer (
     wire in_leg        = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd464, 10'd64, 10'd624, 10'd318, 4'd2);
     wire leg_border    = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd464, 10'd64, 10'd624, 10'd318, 4'd2, 3'd1);
 
-    wire in_board_sh   = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd188, 10'd60, 10'd457, 10'd329, 4'd2);
-    wire in_board_frm  = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd184, 10'd56, 10'd453, 10'd325, 4'd2);
-    wire board_frm_bd  = (scr1 == 3'd0) && in_rbox_edge(x1, y1, 10'd184, 10'd56, 10'd453, 10'd325, 4'd2, 3'd2);
+    wire in_board_sh   = (scr1 == 3'd0) && in_rbox(xb1, y1, 10'd188, 10'd60, 10'd457, 10'd329, 4'd2);
+    wire in_board_frm  = (scr1 == 3'd0) && in_rbox(xb1, y1, 10'd184, 10'd56, 10'd453, 10'd325, 4'd2);
+    wire board_frm_bd  = (scr1 == 3'd0) && in_rbox_edge(xb1, y1, 10'd184, 10'd56, 10'd453, 10'd325, 4'd2, 3'd2);
 
     // Journey bar boxes (F, D, C, B, A at cc=43,48,53,58,63 -> x0=334,374,414,454,494)
     wire [2:0] jbox_i = (x1 < 10'd370) ? 3'd0 : (x1 < 10'd410) ? 3'd1 :
@@ -1292,6 +1315,8 @@ module renderer (
 
     // Move timer: pencil (see pencil_px below); it blinks red at <= 5 s
     wire move_hurry  = (grade >= 3'd1) && (move_time <= 6'd5);
+    // SHUF / HAMR buttons blink orange as a reminder: board stuck, or the move timer is about to run out
+    wire hb_blink    = (is_stuck1 || (move_hurry && scr_e == 5'd1)) && anim_cnt[3];
 
     // Cheat-sheet 20x20 icons drawn like the real board cells (ice, green / red ghost)
     wire in_leg_ice   = (scr1 == 3'd0) && (x1 >= 10'd474 && x1 < 10'd494 && y1 >= 10'd86  && y1 < 10'd106);
@@ -1369,6 +1394,8 @@ module renderer (
     wire in_pop_sh  = show_pop && in_rbox(x1, y1, 10'd207, 10'd169, 10'd438, 10'd212, 4'd2);
     wire in_pop_box = show_pop && in_rbox(x1, y1, 10'd204, 10'd166, 10'd435, 10'd209, 4'd2);
     wire pop_bd     = show_pop && in_rbox_edge(x1, y1, 10'd204, 10'd166, 10'd435, 10'd209, 4'd2, 3'd2);
+    wire in_rot_box = rot_banner && in_rbox(x1, y1, 10'd204, 10'd166, 10'd435, 10'd209, 4'd2);
+    wire rot_bd     = rot_banner && in_rbox_edge(x1, y1, 10'd204, 10'd166, 10'd435, 10'd209, 4'd2, 3'd3);
 
     // Tray: manila folder with 3 index cards (x=160, 272, 384; y=346..441)
     wire in_tray_sh   = (scr1 == 3'd0) && in_rbox(x1, y1, 10'd148, 10'd340, 10'd499, 10'd470, 4'd3);
@@ -1639,24 +1666,36 @@ module renderer (
     function [2:0] stu_px;
         input [3:0] lx, ly;
         input stride;
+        input [2:0] lvl;          // grade: the goose collects one more school item per grade
         reg [26:0] r;
+        reg [2:0]  c;
         begin
             case (ly)
-                4'd0:  r = 27'o000111100; // ...1111..
-                4'd1:  r = 27'o001111110; // ..111111.
-                4'd2:  r = 27'o001122272; // ..1122272
-                4'd3:  r = 27'o001222220; // ..122222.
-                4'd4:  r = 27'o000222200; // ...2222..
-                4'd5:  r = 27'o066333332; // .66333332
-                4'd6:  r = 27'o066333330; // .6633333.
-                4'd7:  r = 27'o066333330; // .6633333.
-                4'd8:  r = 27'o000444400; // ...4444..
-                4'd9: r = stride ? 27'o000200200 : 27'o000200200; // ...2..2.. / ...2..2..
-                4'd10: r = stride ? 27'o002000020 : 27'o000200200; // ..2....2. / ...2..2..
-                4'd11: r = stride ? 27'o055000055 : 27'o005500550; // .55....55 / ..55..55.
+                // the goose (the player's student), facing right: 1 outline, 2 white, 3 grey, 4 orange, 6 eye
+                4'd0:  r = 27'o000011100; // ....111..
+                4'd1:  r = 27'o000122610; // ...12261.
+                4'd2:  r = 27'o000122244; // ...122244
+                4'd3:  r = 27'o000012210; // ....1221.
+                4'd4:  r = 27'o000012100; // ....121..
+                4'd5:  r = 27'o100012210; // 1...1221.
+                4'd6:  r = 27'o121112210; // 12111221.
+                4'd7:  r = 27'o122222221; // 122222221
+                4'd8:  r = 27'o012233210; // .1223321.
+                4'd9:  r = 27'o001111100; // ..11111..
+                4'd10: r = stride ? 27'o004000400 : 27'o000404000; // ..4...4.. / ...4.4...
+                4'd11: r = stride ? 27'o044000440 : 27'o004404400; // .44...44. / ..44.44..
                 default: r = 27'd0;
             endcase
-            stu_px = (lx <= 4'd8) ? r[3*(4'd8 - lx) +: 3] : 3'd0;
+            c = (lx <= 4'd8) ? r[3*(4'd8 - lx) +: 3] : 3'd0;
+            // D+: backpack (5, red; gold in grade A), C+: blue necktie (7), B+: sunglasses (6)
+            if (lvl >= 3'd1 && (((ly == 4'd4 || ly == 4'd6) && (lx == 4'd2 || lx == 4'd3)) ||
+                                (ly == 4'd5 && lx >= 4'd1 && lx <= 4'd3)))
+                c = 3'd5;
+            if (lvl >= 3'd2 && lx == 4'd5 && ly >= 4'd4 && ly <= 4'd6)
+                c = 3'd7;
+            if (lvl >= 3'd3 && ly == 4'd1 && lx >= 4'd5 && lx <= 4'd7)
+                c = 3'd6;
+            stu_px = c;
         end
     endfunction
 
@@ -1788,10 +1827,11 @@ module renderer (
     wire [3:0] wk_ly = wk_y[4:1];                              // 2x: 34..57 -> 0..11
     // soft shadow under the feet
     wire wk_shadow = (scr1 == 3'd0) && (y1 == 10'd58) && (x1 >= wk_x + 10'd2) && (x1 < wk_x + 10'd16);
-    wire [2:0] wk_ci = in_wk_box ? stu_px(wk_lx, wk_ly, wk_moving && wk_x[2]) : 3'd0;
-    wire [11:0] wk_rgb = (wk_ci == 3'd1) ? 12'h432 : (wk_ci == 3'd2) ? 12'hfc9 :
-                         (wk_ci == 3'd3) ? 12'h39d : (wk_ci == 3'd4) ? 12'h236 :
-                         (wk_ci == 3'd5) ? 12'h222 : (wk_ci == 3'd6) ? 12'hd23 : 12'h222;
+    wire [2:0] wk_ci = in_wk_box ? stu_px(wk_lx, wk_ly, wk_moving && wk_x[2], grade) : 3'd0;
+    wire [11:0] wk_rgb = (wk_ci == 3'd1) ? 12'h334 : (wk_ci == 3'd2) ? 12'hfff :
+                         (wk_ci == 3'd3) ? 12'hbbc : (wk_ci == 3'd4) ? 12'hf92 :
+                         (wk_ci == 3'd5) ? ((grade == 3'd4) ? 12'hfc2 : 12'hc23) :
+                         (wk_ci == 3'd6) ? 12'h111 : (wk_ci == 3'd7) ? 12'h25a : 12'h334;
 
     // ---------------- Gold star stickers on the REPORT CARD (one per grade passed) ----------------
     wire [1:0] sk_i  = (x1 < 10'd108) ? 2'd0 : (x1 < 10'd120) ? 2'd1 : (x1 < 10'd132) ? 2'd2 : 2'd3;
@@ -1909,9 +1949,9 @@ module renderer (
             if (ic_block)  rgb = ic_edge ? C_ICE : ic_shine ? 12'hfff : 12'hcef;
             // helper buttons: yellow sticky tabs when available, red while the hammer is active
             if (in_hbtn_s) rgb = hbtn_s_bd ? ((shuf_cnt != 2'd0) ? C_INK : 12'hbbc)
-                                           : ((shuf_cnt != 2'd0) ? C_HL : 12'hdde);
+                                           : ((shuf_cnt != 2'd0) ? (hb_blink ? 12'hf96 : C_HL) : 12'hdde);
             if (in_hbtn_h) rgb = hbtn_h_bd ? (is_hammer1 ? (anim_cnt[3] ? C_RED : C_ORANGE) : (ham_cnt != 2'd0) ? C_INK : 12'hbbc)
-                                           : (is_hammer1 ? C_RED_L : (ham_cnt != 2'd0) ? C_HL : 12'hdde);
+                                           : (is_hammer1 ? C_RED_L : (ham_cnt != 2'd0) ? (hb_blink ? 12'hf96 : C_HL) : 12'hdde);
 
             // CHEAT SHEET (right)
             if (in_leg_sh) rgb = C_SHADOW;
@@ -1945,7 +1985,8 @@ module renderer (
             if (inb1) begin
                 // graph paper cell (darker centre lines help counting)
                 if (cx1 == 5'd0 || cy1 == 5'd0 || (bcol1 == 3'd7 && cx1 == 5'd31) || (brow1 == 3'd7 && cy1 == 5'd31))
-                    rgb = ((cx1 == 5'd0 && bcol1 == 3'd4) || (cy1 == 5'd0 && brow1 == 3'd4)) ? 12'h9ac : C_GRID;
+                    rgb = rot_warn ? (anim_cnt[3] ? 12'hf63 : 12'hfa5) :
+                          ((cx1 == 5'd0 && bcol1 == 3'd4) || (cy1 == 5'd0 && brow1 == 3'd4)) ? 12'h9ac : C_GRID;
                 else
                     rgb = C_CELL;
 
@@ -2039,6 +2080,9 @@ module renderer (
             if (in_pop_sh)  rgb = 12'hbbc;
             if (in_pop_box) rgb = pop_bd ? C_RED : C_SHEET;
             if (star_on)    rgb = anim_cnt[3] ? 12'hfc2 : 12'hfd5;
+            // rotation warning: see-through pale banner with a flashing red / orange edge
+            if (in_rot_box) rgb = rot_bd ? (anim_cnt[3] ? C_RED : C_ORANGE) :
+                                           {1'b1, rgb[11:9], 1'b1, rgb[7:5], 2'b10, rgb[3:2]};
 
             // Bottom tray: manila folder + index cards
             if (in_tray_sh)   rgb = C_SHADOW;
@@ -2110,6 +2154,10 @@ module renderer (
             if (pen_ring1 && ring_shown) rgb = C_RED;
             if (in_gstamp) rgb = gstamp_bd ? (gs_landed ? C_RED : 12'hf99) :
                                  (gs_landed && (x1[0] ^ y1[0])) ? 12'hfdd : C_SHEET;
+            // cardboard "NEED A JOB / HIRE ME :(" sign next to the jobless goose (text from ui_text_rom rows 25-26)
+            if (x1 >= 10'd214 && x1 <= 10'd217 && y1 >= 10'd436 && y1 <= 10'd452) rgb = 12'h742;
+            if (in_rbox(x1, y1, 10'd168, 10'd394, 10'd263, 10'd437, 4'd2))
+                rgb = in_rbox_edge(x1, y1, 10'd168, 10'd394, 10'd263, 10'd437, 4'd2, 3'd2) ? 12'h963 : 12'hdb8;
         end
 
         // WIN screen: certificate with a gold double frame
@@ -2226,6 +2274,7 @@ module renderer (
         end
         if (head_pix) begin
             if (show_pop && br1 == 4'd5) rgb = C_RED_T;
+            else if (rot_banner && br1 == 4'd5) rgb = anim_cnt[3] ? C_RED_T : C_INK_D;
             else if (is_cut1 && br1 == 4'd2) rgb = (cut_mode == 2'd1) ? C_GREEN_T : C_RED_T;
             else if (is_info1 && br1 == 4'd2) rgb = C_RED_T;
             else if (is_cut1 && br1 == 4'd9)

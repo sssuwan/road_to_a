@@ -155,12 +155,25 @@ module top (
 
     // Helpers and auto play: SW9 = SHUFFLE, SW8 = HAMMER (on the rising edge), SW7 = auto play
     reg [1:0] help_sw_prev = 2'b00;
+    reg       rules_sw_prev = 1'b0;
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) help_sw_prev <= 2'b00;
-        else help_sw_prev <= sw_s1[9:8];
+        if (!rst_n) begin help_sw_prev <= 2'b00; rules_sw_prev <= 1'b0; end
+        else begin help_sw_prev <= sw_s1[9:8]; rules_sw_prev <= sw_s1[6]; end
     end
     wire shuffle_req = (sw_s1[9] & ~help_sw_prev[1]) | kbd_shuffle;
     wire hammer_req  = (sw_s1[8] & ~help_sw_prev[0]) | kbd_hammer;
+    wire rules_req   = sw_s1[6] ^ rules_sw_prev;     // SW6 flipped either way: open / close the rules card
+
+    // Tray slot by switch: flip SW1 / SW2 / SW3 (either way) = SLOT 1 / 2 / 3 (slot index 0 / 1 / 2).
+    // Ignored while the quiz is open (SW3..SW0 are the answer bits there).
+    reg  [2:0] slot_sw_prev = 3'b000;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) slot_sw_prev <= 3'b000;
+        else slot_sw_prev <= sw_s1[3:1];
+    end
+    wire [2:0] slot_sw_edge = (sw_s1[3:1] ^ slot_sw_prev) & {3{gc_state != 5'd6}};
+    wire       sw_slot_set  = |slot_sw_edge;
+    wire [1:0] sw_slot_val  = slot_sw_edge[0] ? 2'd0 : slot_sw_edge[1] ? 2'd1 : 2'd2;
     wire auto_on     = sw_s1[7];
 
     reg [20:0] hid_rx_flash = 21'd0;
@@ -258,11 +271,10 @@ module top (
 
     // new game / hammer use the controller's own mask and remove cells completely
     wire [63:0] board_clear_mask = gc_clear_custom ? gc_clear_mask_out : line_mask;
-    // From grade B, one of the 3 cells picked by freeze_ctrl becomes Ice 2 (needs two line clears)
-    wire [63:0] fz_low   = freeze_mask & (~freeze_mask + 64'd1);
-    wire        ice2_on  = (grade >= 3'd3);
-    wire [63:0] ice1_set = ice2_on ? (freeze_mask & ~fz_low) : freeze_mask;
-    wire [63:0] ice2_set = ice2_on ? fz_low : 64'd0;
+    // Ice 2 (thick ice) is not used any more: all 3 cells picked by freeze_ctrl are normal ice.
+    // board_reg keeps its ice2 input (tied to 0 here, tb_ice2 still tests it on its own).
+    wire [63:0] ice1_set = freeze_mask;
+    wire [63:0] ice2_set = 64'd0;
     board_reg u_board(
         .clk(clk), .rst_n(rst_n),
         .place_en(gc_place_en), .place_mask(ghost_mask), .place_color(gc_place_color),
@@ -339,11 +351,11 @@ module top (
     ) u_gc(
         .clk(clk), .rst_n(rst_n), .tick(tick),
         .pulse_u(eff_u), .pulse_d(eff_d), .pulse_l(eff_l), .pulse_r(eff_r), .pulse_c(eff_c),
-        .sel_sw(sw_s1[1:0]), .ans_sw(eff_qans), .start_grade(demo_grade_reg), .demo_jump(demo_jump),
+        .sel_sw(2'd0), .ans_sw(eff_qans), .start_grade(demo_grade_reg), .demo_jump(demo_jump),
         .mouse_x(mouse_x), .mouse_y(mouse_y), .mouse_btn_left(mouse_btn_left),
         .mouse_left_press(mouse_left_press), .mouse_left_release(mouse_left_release),
         .mouse_right_press(mouse_right_press),
-        .kbd_slot_set(kbd_slot_set), .kbd_slot_val(kbd_slot_val), .kbd_cycle_slot(kbd_cycle_slot),
+        .kbd_slot_set(kbd_slot_set | sw_slot_set), .kbd_slot_val(kbd_slot_set ? kbd_slot_val : sw_slot_val), .kbd_cycle_slot(kbd_cycle_slot),
         .drag_w(pc_w), .drag_h(pc_h),
         .ghost_mask(ghost_mask), .ghost_fits(ghost_fits), .sel_shape_color(pc_color),
         .clear_mask(line_mask), .n_clear(n_clear), .occupied(occupied), .ice(ice),
@@ -353,7 +365,7 @@ module top (
         .quiz_correct(quiz_correct), .quiz_wrong(quiz_wrong), .quiz_timeout(quiz_timeout),
         .move_zero(move_zero), .ice_zero(ice_zero), .rot_zero(rot_zero),
         .score(score), .grade(grade), .rand(rnd),
-        .shuffle_req(shuffle_req), .hammer_req(hammer_req), .auto_on(auto_on),
+        .shuffle_req(shuffle_req), .hammer_req(hammer_req), .rules_req(rules_req), .auto_on(auto_on),
         .pred_n(pred_n), .pred_bomb(pred_bomb),
         .scan_active(gc_scan_active), .clear_custom(gc_clear_custom),
         .shuf_cnt(gc_shuf_cnt), .ham_cnt(gc_ham_cnt),
@@ -442,13 +454,26 @@ module top (
         end
     end
 
+    // grade A: tick once a second during the 3 s before the board rotates
+    reg [5:0] rot_q;
+    reg       sfx_tick;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            rot_q <= 6'd0; sfx_tick <= 1'b0;
+        end else begin
+            rot_q    <= rot_val[5:0];
+            sfx_tick <= (rot_val[5:0] != rot_q) && (rot_val[5:0] <= 6'd3) && (rot_val[5:0] != 6'd0) &&
+                        (grade == 3'd4) && (gc_state == 5'd1);
+        end
+    end
+
     audio_sfx u_audio(
         .clk(clk), .rst_n(rst_n), .mute(sw_s1[10]),
         .sfx_move(sfx_move), .sfx_place(sfx_place), .sfx_clear(sfx_clear),
         .sfx_defuse(sfx_defuse), .sfx_explode(sfx_explode),
         .sfx_quiz_ok(sfx_quiz_ok), .sfx_quiz_bad(sfx_quiz_bad),
         .sfx_promote(sfx_promote), .sfx_win(sfx_win), .sfx_gameover(sfx_gameover),
-        .sfx_bell(sfx_bell),
+        .sfx_bell(sfx_bell), .sfx_tick(sfx_tick),
         .aud_pwm(AUD_PWM), .aud_sd(AUD_SD)
     );
 

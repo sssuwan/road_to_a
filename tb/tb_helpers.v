@@ -1,6 +1,6 @@
 // End-to-end checks for the helper / demo features on the full top level:
 //   SHUFFLE + HAMMER counters, earn rules, Hammer rules, Shuffle deals blocks that fit,
-//   "no moves" prompt instead of GAME OVER, grade info cards, Ice 2 and SW7 auto play.
+//   "no moves" prompt instead of GAME OVER, grade info cards and SW7 auto play (Ice 2 removed).
 module tb_helpers;
     reg CLK = 0;
     reg CPU_RESETN = 1;
@@ -73,6 +73,10 @@ module tb_helpers;
 
     task step; begin @(posedge CLK); #1; end endtask
 
+    // slot select: flip SW1 / SW2 / SW3 = slot 0 / 1 / 2 (switch change, either way)
+    task pick_slot; input [1:0] k; begin
+        SW[k + 1] = ~SW[k + 1]; repeat (24) step;
+    end endtask
     task press_btn; input [2:0] b; begin
         case (b)
             3'd0: BTNU = 1'b1; 3'd1: BTNL = 1'b1; 3'd2: BTND = 1'b1;
@@ -119,6 +123,10 @@ module tb_helpers;
             press_btn(3'd4);
         end
         wait_state(ST_PLAY, 103);
+        if (dut.u_gc.shuf_cnt !== 2'd2 || dut.u_gc.ham_cnt !== 2'd2) fail(104);   // a game starts with 2 + 2
+        // the checks below were written for 1 + 1 at the start: set that, then let the game run on
+        force dut.u_gc.shuf_cnt = 2'd1; force dut.u_gc.ham_cnt = 2'd1; step;
+        release dut.u_gc.shuf_cnt; release dut.u_gc.ham_cnt;
     end endtask
 
     task move_to; input [2:0] col, row; integer mg; begin
@@ -142,7 +150,7 @@ module tb_helpers;
             2'd1: force dut.u_gc.tray1 = shp;
             default: force dut.u_gc.tray2 = shp;
         endcase
-        SW[1:0] = ps;
+        pick_slot(ps);
         repeat (4) step;
         move_to(col, row);
         press_btn(3'd4);
@@ -277,18 +285,18 @@ module tb_helpers;
         wait_state_n(ST_GAMEOVER, 20000, 77);                  // no helpers left -> GAME OVER
         if (dut.u_gc.shuf_cnt !== 2'd0) fail(78);
         release dut.ghost_fits;
-        // give up with BTNC
+        // BTNC does not give up while a helper is left: the player has to use one
         reset_game(3'd0);
         force_no_fit;
         wait_state(ST_STUCK, 79);
         press_btn(3'd4);
-        wait_state(ST_GAMEOVER, 80);
+        hold_state(ST_STUCK, 300, 80);
         release dut.ghost_fits;
 
         // ---------------------------------------------------------------- 6. info card after promotion
         reset_game(3'd0);
         force dut.u_score.score = 14'd160;
-        SW[1:0] = 2'd0; move_to(3'd0, 3'd0); press_btn(3'd4);
+        pick_slot(2'd0); move_to(3'd0, 3'd0); press_btn(3'd4);
         release dut.u_score.score;
         wait_state_n(ST_CUTSCENE, 4000, 81);
         wait_state_n(ST_INFO, 20000, 82);
@@ -302,26 +310,26 @@ module tb_helpers;
         if (dut.u_gc.ham_cnt !== 2'd1) fail(90);
         force dut.u_gc.tray0 = 4'd9; force dut.u_gc.tray1 = 4'd9; force dut.u_gc.tray2 = 4'd9;
         for (k = 0; k < 3; k = k + 1) begin
-            SW[1:0] = !dut.u_gc.slot_used[0] ? 2'd0 : !dut.u_gc.slot_used[1] ? 2'd1 : 2'd2;
+            pick_slot(!dut.u_gc.slot_used[0] ? 2'd0 : !dut.u_gc.slot_used[1] ? 2'd1 : 2'd2);
             move_to(k[2:0], 3'd7); press_btn(3'd4); wait_state(ST_PLAY, 91);
         end
         force dut.u_bomb.pos = 6'd0;
         for (k = 1; k < 8; k = k + 1) begin
-            SW[1:0] = !dut.u_gc.slot_used[0] ? 2'd0 : !dut.u_gc.slot_used[1] ? 2'd1 : 2'd2;
+            pick_slot(!dut.u_gc.slot_used[0] ? 2'd0 : !dut.u_gc.slot_used[1] ? 2'd1 : 2'd2);
             move_to(k[2:0], 3'd0); press_btn(3'd4); wait_state(ST_PLAY, 92);
         end
         if (!dut.bomb_active) fail(93);
-        SW[1:0] = !dut.u_gc.slot_used[0] ? 2'd0 : !dut.u_gc.slot_used[1] ? 2'd1 : 2'd2;
+        pick_slot(!dut.u_gc.slot_used[0] ? 2'd0 : !dut.u_gc.slot_used[1] ? 2'd1 : 2'd2);
         move_to(3'd0, 3'd0); press_btn(3'd4); wait_state(ST_PLAY, 94);
         if (dut.bomb_active || dut.u_gc.ham_cnt !== 2'd2) fail(95);
         release dut.u_bomb.pos;
         release dut.u_gc.tray0; release dut.u_gc.tray1; release dut.u_gc.tray2;
 
-        // ---------------------------------------------------------------- 8. Ice 2 at grade B
+        // ---------------------------------------------------------------- 8. grade B ice: 3 normal cells, no Ice 2
         reset_game(3'd3);
         force dut.u_gc.tray0 = 4'd9; force dut.u_gc.tray1 = 4'd9; force dut.u_gc.tray2 = 4'd9;
         for (k = 0; k < 5; k = k + 1) begin
-            SW[1:0] = !dut.u_gc.slot_used[0] ? 2'd0 : !dut.u_gc.slot_used[1] ? 2'd1 : 2'd2;
+            pick_slot(!dut.u_gc.slot_used[0] ? 2'd0 : !dut.u_gc.slot_used[1] ? 2'd1 : 2'd2);
             move_to(k[2:0], 3'd2); press_btn(3'd4); wait_state(ST_PLAY, 100 + k);
         end
         release dut.u_gc.tray0; release dut.u_gc.tray1; release dut.u_gc.tray2;
@@ -330,12 +338,12 @@ module tb_helpers;
             pops1 = pops1 + dut.ice[k];
             pops2 = pops2 + dut.ice2[k];
         end
-        if (pops1 !== 2 || pops2 !== 1) fail(106);
-        if ((dut.ice & dut.ice2) !== 64'd0 || (dut.ice2 & ~dut.occupied) !== 64'd0) fail(107);
-        // normal ice melts after its timer, Ice 2 stays
+        if (pops1 !== 3 || pops2 !== 0) fail(106);
+        if ((dut.ice & ~dut.occupied) !== 64'd0) fail(107);
+        // all of it melts after its timer
         guard = 0;
         while ((|dut.ice) && guard < 20000) begin step; guard = guard + 1; end
-        if ((|dut.ice) !== 1'b0 || (|dut.ice2) !== 1'b1) fail(108);
+        if ((|dut.ice) !== 1'b0 || (|dut.ice2) !== 1'b0) fail(108);
 
         // ---------------------------------------------------------------- 9. SW7 auto play
         SW = 16'd0; SW[15] = 1'b1; SW[7] = 1'b1;               // grade F, auto on

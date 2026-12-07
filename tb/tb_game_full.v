@@ -108,6 +108,10 @@ module tb_game_full;
 
     task step; begin @(posedge CLK); #1; end endtask
 
+    // slot select: flip SW1 / SW2 / SW3 = slot 0 / 1 / 2 (switch change, either way)
+    task pick_slot; input [1:0] k; begin
+        SW[k + 1] = ~SW[k + 1]; repeat (24) step;
+    end endtask
     task press_btn; input [2:0] b; begin
         case (b)
             3'd0: BTNU = 1'b1; 3'd1: BTNL = 1'b1; 3'd2: BTND = 1'b1;
@@ -149,8 +153,8 @@ module tb_game_full;
     end endtask
 
     task place_unused; input [2:0] col, row; begin
-        SW[1:0] = !dut.u_gc.slot_used[0] ? 2'd0 :
-                  !dut.u_gc.slot_used[1] ? 2'd1 : 2'd2;
+        pick_slot(!dut.u_gc.slot_used[0] ? 2'd0 :
+                  !dut.u_gc.slot_used[1] ? 2'd1 : 2'd2);
         move_to(col, row);
         press_btn(3'd4);
     end endtask
@@ -180,8 +184,8 @@ module tb_game_full;
         force dut.u_gc.tray0 = 4'd1; // 1x4 horiz
         force dut.u_gc.tray1 = 4'd1;
         force dut.u_gc.tray2 = 4'd9; // 1x1
-        SW[1:0] = 2'd0; move_to(3'd0, 3'd0); press_btn(3'd4); wait_state(5'd1, 1);
-        SW[1:0] = 2'd1; move_to(3'd4, 3'd0); press_btn(3'd4); wait_state(5'd1, 2);
+        pick_slot(2'd0); move_to(3'd0, 3'd0); press_btn(3'd4); wait_state(5'd1, 1);
+        pick_slot(2'd1); move_to(3'd4, 3'd0); press_btn(3'd4); wait_state(5'd1, 2);
         if (dut.occupied[7:0] !== 8'd0 || dut.score !== 14'd18) begin
             ok = 0; if (fail_id == 0) fail_id = 3;
         end
@@ -259,7 +263,7 @@ module tb_game_full;
         repeat (600) step;
         if (dut.u_gc.state !== 5'd1) begin ok = 0; if (fail_id == 0) fail_id = 60; end
         for (m = 0; m < 5; m = m + 1) begin
-            SW[1:0] = (m % 3); move_to(m[2:0], 3'd0); press_btn(3'd4); wait_state(5'd1, 61);
+            pick_slot((m % 3)); move_to(m[2:0], 3'd0); press_btn(3'd4); wait_state(5'd1, 61);
         end
         if ((|dut.ice) !== 1'b1 || LED[13] !== 1'b1) begin ok = 0; if (fail_id == 0) fail_id = 62; end
         guard = 0;
@@ -275,7 +279,7 @@ module tb_game_full;
         // 5. Grade A 90-degree CW rotation (stretch goal)
         reset_game(3'd4); // Grade A
         force dut.u_gc.tray0 = 4'd9;
-        SW[1:0] = 2'd0; move_to(3'd0, 3'd0); press_btn(3'd4); wait_state(5'd1, 70);
+        pick_slot(2'd0); move_to(3'd0, 3'd0); press_btn(3'd4); wait_state(5'd1, 70);
         if (dut.occupied[0] !== 1'b1) begin ok = 0; if (fail_id == 0) fail_id = 71; end
         guard = 0;
         while (dut.occupied[7] !== 1'b1 && guard < 20000) begin step; guard = guard + 1; end
@@ -285,13 +289,13 @@ module tb_game_full;
         // 6. WIN at 2000 + GAME OVER final_grade + restart clears board & relatches grade
         reset_game(3'd0);
         force dut.u_score.score = 14'd2000;
-        SW[1:0] = 2'd0; press_btn(3'd4); wait_state(5'd15, 80);
+        pick_slot(2'd0); press_btn(3'd4); wait_state(5'd15, 80);
         release dut.u_score.score;
         press_btn(3'd4); wait_state(5'd13, 81);
 
         SW = 16'd0; SW[15] = 1'b1; repeat (8) step; press_btn(3'd4); wait_state(5'd1, 82);
         force dut.u_score.score = 14'd160;
-        SW[1:0] = 2'd0; move_to(3'd0, 3'd0); press_btn(3'd4); wait_state(5'd1, 83);
+        pick_slot(2'd0); move_to(3'd0, 3'd0); press_btn(3'd4); wait_state(5'd1, 83);
         release dut.u_score.score;
         if (dut.grade !== 3'd1) begin ok = 0; if (fail_id == 0) fail_id = 84; end
         force dut.ghost_fits = 1'b0;

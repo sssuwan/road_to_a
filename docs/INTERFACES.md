@@ -1,4 +1,4 @@
-# docs/INTERFACES.md — Module interfaces & shared encodings
+# Module interfaces and shared encodings
 
 Verilog-2001, single 25 MHz `clk`, synchronous/async active-low `rst_n` as noted.
 Board cell index = `row*8 + col` (row0 top). Vector bit `i` = cell i.

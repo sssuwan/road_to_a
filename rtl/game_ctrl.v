@@ -52,6 +52,7 @@ module game_ctrl #(
     input  wire [15:0] rand,
     // Helpers, auto play
     input  wire shuffle_req,               // SW9 rising edge / keyboard R
+    input  wire rules_req,                 // SW6 flipped: open / close the rules card of this grade
     input  wire hammer_req,                // SW8 rising edge / keyboard H
     input  wire auto_on,                   // SW7: auto play for the demo
     input  wire [4:0] pred_n,              // lines the scanned / ghost placement would clear
@@ -127,6 +128,7 @@ module game_ctrl #(
     localparam [4:0] S_BOMB = 5'd4, S_EXPLODE = 5'd5, S_QUIZ = 5'd6, S_HAZARD = 5'd7;
     localparam [4:0] S_LEVEL = 5'd8, S_REFILL = 5'd9, S_CHECK = 5'd10, S_TIMEOUT = 5'd11;
     localparam [4:0] S_MELT = 5'd12, S_START = 5'd13, S_GAMEOVER = 5'd14, S_WIN = 5'd15;
+    localparam [63:0] AUTO_ERASE = 64'h000000FFFF000000;   // show-mode rescue: rows 3 and 4
     localparam [4:0] S_ROTATE = 5'd16, S_CLEAR_FX = 5'd17, S_CUTSCENE = 5'd18;
     localparam [4:0] S_INFO = 5'd19;    // "new at this grade" card, waits for a click / BTNC
     localparam [4:0] S_SHUF = 5'd20;    // SHUFFLE: re-deal unused tray slots with blocks that fit
@@ -134,6 +136,7 @@ module game_ctrl #(
     localparam [4:0] S_SMASH = 5'd22;   // HAMMER: remove the cell
     localparam [4:0] S_STUCK = 5'd23;   // no block fits, but helpers are left: ask before GAME OVER
     localparam [4:0] S_AUTO = 5'd24;    // auto play: scan all 192 placements for the best one
+    localparam [4:0] S_RULES = 5'd25;   // rules card of the current grade (click PPEEM / SW6), back to PLAY
 
     localparam [25:0] CLEAR_STEP = (CLEAR_FX_CYCLES >= 32) ? (CLEAR_FX_CYCLES / 32) : 26'd1;
     localparam [25:0] CUT_STEP   = (CUTSCENE_CYCLES >= 32) ? (CUTSCENE_CYCLES / 32) : 26'd1;
@@ -168,6 +171,7 @@ module game_ctrl #(
     reg [25:0] auto_cnt;
     reg [4:0]  auto_prev;
     reg        auto_armed;               // best placement chosen, place it on the next auto step
+    reg        auto_resc;                // auto play show mode: a free SHUFFLE was given since the last placement
     reg        best_valid;
     reg [10:0] best_score;
     reg [1:0]  best_slot;
@@ -198,6 +202,8 @@ module game_ctrl #(
     // Helper buttons in the STATUS panel (same boxes as in renderer.v)
     wire hit_btn_shuf = (mouse_y >= 10'd289 && mouse_y < 10'd313 && mouse_x >= 10'd24 && mouse_x < 10'd92);
     wire hit_btn_ham  = (mouse_y >= 10'd289 && mouse_y < 10'd313 && mouse_x >= 10'd96 && mouse_x < 10'd164);
+    wire hit_ppeem    = (mouse_y >= 10'd380 && mouse_y < 10'd444 && mouse_x >= 10'd532 && mouse_x < 10'd596);
+    wire want_rules   = rules_req || (mouse_left_press && hit_ppeem);
     wire want_shuf = shuffle_req || (mouse_left_press && hit_btn_shuf);
     wire want_ham  = hammer_req  || (mouse_left_press && hit_btn_ham);
     // board cell under the mouse (for the hammer)
@@ -216,6 +222,48 @@ module game_ctrl #(
                 3'd3: floor_of = 14'd750;
                 3'd4: floor_of = 14'd1200;
                 default: floor_of = 14'd0;
+            endcase
+        end
+    endfunction
+
+    // Tray refill draws small shapes more often (easier game, same rules): out of 32,
+    // 1x1 / 1x2 / 2x1 / 2x2 / 1x3 / 3x1 x3 each, L / J / 1x4 / 4x1 x2 each, T / S / Z / 3x3 / plus / 2x3 x1 each
+    function [3:0] easy_shape; input [4:0] r;
+        begin
+            case (r)
+                5'd0: easy_shape = 4'd9;
+                5'd1: easy_shape = 4'd10;
+                5'd2: easy_shape = 4'd11;
+                5'd3: easy_shape = 4'd0;
+                5'd4: easy_shape = 4'd7;
+                5'd5: easy_shape = 4'd8;
+                5'd6: easy_shape = 4'd10;
+                5'd7: easy_shape = 4'd11;
+                5'd8: easy_shape = 4'd9;
+                5'd9: easy_shape = 4'd0;
+                5'd10: easy_shape = 4'd7;
+                5'd11: easy_shape = 4'd8;
+                5'd12: easy_shape = 4'd1;
+                5'd13: easy_shape = 4'd2;
+                5'd14: easy_shape = 4'd3;
+                5'd15: easy_shape = 4'd4;
+                5'd16: easy_shape = 4'd5;
+                5'd17: easy_shape = 4'd12;
+                5'd18: easy_shape = 4'd13;
+                5'd19: easy_shape = 4'd0;
+                5'd20: easy_shape = 4'd10;
+                5'd21: easy_shape = 4'd11;
+                5'd22: easy_shape = 4'd7;
+                5'd23: easy_shape = 4'd8;
+                5'd24: easy_shape = 4'd9;
+                5'd25: easy_shape = 4'd15;
+                5'd26: easy_shape = 4'd6;
+                5'd27: easy_shape = 4'd14;
+                5'd28: easy_shape = 4'd3;
+                5'd29: easy_shape = 4'd4;
+                5'd30: easy_shape = 4'd1;
+                5'd31: easy_shape = 4'd2;
+                default: easy_shape = 4'd9;
             endcase
         end
     endfunction
@@ -283,9 +331,9 @@ module game_ctrl #(
             sfx_move <= 0; sfx_place <= 0; sfx_clear <= 0; sfx_defuse <= 0;
             sfx_explode <= 0; sfx_quiz_ok <= 0; sfx_quiz_bad <= 0;
             sfx_promote <= 0; sfx_win <= 0; sfx_gameover <= 0;
-            clear_custom <= 1'b0; shuf_cnt <= 2'd1; ham_cnt <= 2'd1;
+            clear_custom <= 1'b0; shuf_cnt <= 2'd2; ham_cnt <= 2'd2;
             info_ret <= 1'b0; sh_slot <= 2'd0; sh_try <= 4'd0; sh_pos <= 6'd0; sh_new <= 1'b0;
-            ham_target <= 6'd0; ham_mprev <= 6'd0; auto_cnt <= 26'd0; auto_prev <= S_START; auto_armed <= 1'b0;
+            ham_target <= 6'd0; ham_mprev <= 6'd0; auto_cnt <= 26'd0; auto_prev <= S_START; auto_armed <= 1'b0; auto_resc <= 1'b0;
             best_valid <= 1'b0; best_score <= 11'd0; best_slot <= 2'd0; best_pos <= 6'd0;
         end else begin
             clear_custom <= 1'b0;
@@ -334,7 +382,7 @@ module game_ctrl #(
                 S_INIT: begin
                     if (!sub) begin
                         clear_en <= 1'b1; clear_custom <= 1'b1; clear_mask_out <= 64'hffffffffffffffff;
-                        shuf_cnt <= 2'd1; ham_cnt <= 2'd1; auto_armed <= 1'b0;
+                        shuf_cnt <= 2'd2; ham_cnt <= 2'd2; auto_armed <= 1'b0;
                         score_load_en <= 1'b1; score_load_val <= floor_of(safe_start);
                         start_load <= 1'b1;
                         bomb_finish <= 1'b1;
@@ -342,7 +390,7 @@ module game_ctrl #(
                         move_count <= 6'd0; bombs_since <= 6'd0;
                         cursor_col <= 3'd0; cursor_row <= 3'd0;
                         dragging <= 1'b0; drop_pending <= 1'b0;
-                        tray0 <= rand[3:0]; tray1 <= rand[7:4]; tray2 <= rand[11:8];
+                        tray0 <= easy_shape(rand[4:0]); tray1 <= easy_shape(rand[9:5]); tray2 <= easy_shape(rand[14:10]);
                         lfsr_advance <= 1'b1;
                         final_grade <= safe_start;
                         move_load <= 1'b1; ice_load <= 1'b1; rot_load <= 1'b1;
@@ -429,6 +477,10 @@ module game_ctrl #(
                         sfx_move <= 1'b1;
                         ham_mprev <= mouse_cell;
                         state <= S_HAMMER;
+                    end else if (want_rules && !dragging) begin
+                        // rules card of this grade; the move / ice / rotation timers wait meanwhile
+                        sfx_move <= 1'b1;
+                        state <= S_RULES;
                     end else if (auto_fire && auto_armed) begin
                         // auto play: place the block chosen by S_AUTO (ghost was shown meanwhile)
                         auto_armed <= 1'b0;
@@ -451,6 +503,7 @@ module game_ctrl #(
                     end
                 end
                 S_PLACE: begin
+                    auto_resc <= 1'b0;
                     if (!sub) begin
                         place_en <= 1'b1;
                         place_color <= sel_shape_color;
@@ -644,7 +697,7 @@ module game_ctrl #(
                     end
                 end
                 S_REFILL: begin
-                    tray0 <= rand[3:0]; tray1 <= rand[7:4]; tray2 <= rand[11:8];
+                    tray0 <= easy_shape(rand[4:0]); tray1 <= easy_shape(rand[9:5]); tray2 <= easy_shape(rand[14:10]);
                     lfsr_advance <= 1'b1;
                     slot_used <= 3'd0;
                     check_cnt <= 8'd0;
@@ -655,6 +708,19 @@ module game_ctrl #(
                         if (shuf_cnt != 2'd0 || ham_cnt != 2'd0) begin
                             check_cnt <= 8'd0;
                             state <= S_STUCK;           // helpers left: let the player use one
+                        end else if (auto_on && !auto_resc) begin
+                            // auto play show mode (SW7): no GAME OVER, a free SHUFFLE instead (once per placement)
+                            auto_resc <= 1'b1;
+                            sh_slot <= 2'd0; sh_new <= 1'b1;
+                            sfx_promote <= 1'b1;
+                            state <= S_SHUF;
+                        end else if (auto_on) begin
+                            // show mode, the free SHUFFLE did not help (board almost full): erase the two middle rows
+                            auto_resc <= 1'b0;
+                            clear_en <= 1'b1; clear_custom <= 1'b1;
+                            clear_mask_out <= AUTO_ERASE & ~(bomb_active ? (64'd1 << bomb_pos) : 64'd0);
+                            sfx_explode <= 1'b1;
+                            check_cnt <= 8'd0;
                         end else begin
                             final_grade <= grade;
                             sfx_gameover <= 1'b1;
@@ -698,6 +764,9 @@ module game_ctrl #(
                 end
                 S_GAMEOVER, S_WIN: begin
                     if (pulse_c || mouse_left_press || auto_fire_long) state <= S_START;
+                end
+                S_RULES: begin
+                    if (pulse_c || mouse_left_press || rules_req || auto_fire_long) state <= S_PLAY;
                 end
                 S_INFO: begin
                     if (pulse_c || mouse_left_press || auto_fire_long) begin
@@ -791,10 +860,21 @@ module game_ctrl #(
                     end else if (want_ham && ham_cnt != 2'd0) begin
                         ham_mprev <= mouse_cell;
                         state <= S_HAMMER;
-                    end else if (pulse_c || (mouse_left_press && !hit_btn_shuf && !hit_btn_ham) || auto_fire_long) begin
-                        final_grade <= grade;          // give up
-                        sfx_gameover <= 1'b1;
-                        state <= S_GAMEOVER;
+                    end else if (auto_fire_long && !auto_resc) begin
+                        // auto play show mode: only a HAMMER left, take a free SHUFFLE instead of giving up
+                        auto_resc <= 1'b1;
+                        sh_slot <= 2'd0; sh_new <= 1'b1;
+                        sfx_promote <= 1'b1;
+                        state <= S_SHUF;
+                    end else if (auto_fire_long) begin
+                        // show mode, only a HAMMER left and the free SHUFFLE did not help: erase the two
+                        // middle rows instead of giving up (auto play never ends in GAME OVER)
+                        auto_resc <= 1'b0;
+                        clear_en <= 1'b1; clear_custom <= 1'b1;
+                        clear_mask_out <= AUTO_ERASE & ~(bomb_active ? (64'd1 << bomb_pos) : 64'd0);
+                        sfx_explode <= 1'b1;
+                        check_cnt <= 8'd0;
+                        state <= S_CHECK;
                     end
                 end
                 S_AUTO: begin

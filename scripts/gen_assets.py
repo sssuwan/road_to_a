@@ -791,12 +791,30 @@ STUCK_TEXT = [
     "",
     "R / SW9 / SHUF BUTTON = SHUFFLE",
     "H / SW8 / HAMR BUTTON = HAMMER",
-    "BTNC / SPACE = GIVE UP",
+    "USE ONE TO KEEP PLAYING!",
 ]
 
 # Info cards shown when a new grade starts (state 19), max 52 characters per line, 16 lines
 _CTA = "            CLICK / SPACE / BTNC TO CONTINUE"
 INFO_TEXT = [
+    [   # grade F (only from the PPEEM / SW6 rules card, state 25)
+        "THE BASICS:",
+        "",
+        "DRAG A BLOCK FROM THE TRAY ONTO THE 8X8 BOARD.",
+        "   GREEN GHOST = IT FITS.  RED GHOST = IT CANNOT.",
+        "",
+        "FILL A WHOLE ROW OR COLUMN TO CLEAR IT.",
+        "   EVERY CELL YOU PLACE      = +1 POINT",
+        "   LINES CLEARED AT ONCE (N) = +N X N X 10",
+        "",
+        "NO BLOCK FITS ANYWHERE = GAME OVER",
+        "   (UNLESS A SHUFFLE OR HAMMER IS LEFT).",
+        "",
+        "150 POINTS = GRADE D, THEN C, B, A.",
+        "   2000 POINTS = MEET THE PROFESSOR!",
+        "",
+        _CTA,
+    ],
     [   # grade D
         "YOU REACHED 150 POINTS. FROM NOW ON:",
         "",
@@ -838,11 +856,11 @@ INFO_TEXT = [
         "",
         "ICE + BOMB + MOVE TIMER, ALL TOGETHER.",
         "",
-        "NEW: ICE 2 (THICK ICE WITH A DOUBLE FRAME)",
-        "   1 OF THE 3 FROZEN CELLS IS ICE 2.",
-        "   IT DOES NOT BLOCK ITS LINE, BUT IT NEEDS",
-        "   2 CLEARS: THE 1ST CRACKS IT, THE 2ND REMOVES IT.",
-        "   ICE 2 NEVER MELTS. THE HAMMER BREAKS IT.",
+        "ICE: AFTER 5 MOVES, 3 BLOCKS FREEZE FOR 40 S.",
+        "   A ROW OR COLUMN WITH ICE CANNOT CLEAR.",
+        "",
+        "BOMB: CLEAR ITS ROW OR COLUMN BEFORE IT",
+        "   REACHES 0, OR ANSWER THE LOGIC QUIZ.",
         "",
         "TIP: DEFUSE THE BOMB FIRST -",
         "   ICE CAN BLOCK THE BOMB LINE.",
@@ -861,7 +879,7 @@ INFO_TEXT = [
         "   EVERY 40 S THE BOARD TURNS 90 DEGREES.",
         "   THE FRAME FLASHES 3 S BEFORE IT TURNS.",
         "",
-        "ICE, ICE 2 AND THE MOVE TIMER STAY ON.",
+        "ICE AND THE MOVE TIMER STAY ON.",
         "",
         "REACH 2000 POINTS TO MEET THE PROFESSOR",
         "   AND GET YOUR A!",
@@ -917,11 +935,12 @@ def gen_ui_text_rom():
     put(0, 22, 2,  "J5:")
     put(0, 28, 7,  "GOOSE")
     put(0, 28, 68, "PPEEM")
+    put(0, 29, 65, "CLICK: RULES")
 
     # Tray labels (centered under slots at cc=26, 40, 54)
-    put(0, 28, 23, "SLOT 0")
-    put(0, 28, 37, "SLOT 1")
-    put(0, 28, 51, "SLOT 2")
+    put(0, 28, 23, "SLOT 1")
+    put(0, 28, 37, "SLOT 2")
+    put(0, 28, 51, "SLOT 3")
 
     # ---- Screen 1: START ----
     put(1, 4, 20, "CPE222")                  # exam cover header (left of the title)
@@ -936,7 +955,7 @@ def gen_ui_text_rom():
     center(1, 12, "F  >  D  >  C  >  B  >  A  >  PROF")
     put(1, 13, 21, "MOUSE DRAG : DRAG BLOCK TO BOARD")
     put(1, 14, 21, "USB KEYBD  : WASD/ARROWS SPACE 1-3")
-    put(1, 15, 21, "BTN/SW1-0  : BACKUP MOVE AND TRAY")
+    put(1, 15, 21, "BTN/SW1-3  : BACKUP MOVE AND TRAY")
     put(1, 16, 21, "SW[15:11]  : DEMO CHEAT F TO A")
     put(1, 17, 21, "SW9 / SW8  : SHUFFLE / HAMMER (R / H)")
     put(1, 18, 21, "SW7 / SW10 : AUTO PLAY / MUTE AUDIO")
@@ -956,6 +975,8 @@ def gen_ui_text_rom():
     center(3, 15, "FINAL SCORE:     ")
     center(3, 17, "SEE ME AFTER CLASS!")
     center(3, 19, "PRESS BTNC TO CONTINUE")
+    put(3, 25, 22, "NEED A JOB")   # cardboard sign held by the jobless goose (renderer draws the sign)
+    put(3, 26, 22, "HIRE ME :(")
 
     # ---- Screen 4: WIN ----
     center(4, 12, "CONGRATULATIONS!")
@@ -964,11 +985,12 @@ def gen_ui_text_rom():
     center(4, 18, "EXCELLENT WORK!")
     center(4, 20, "PRESS BTNC TO CONTINUE")
 
-    # Emit rtl/ui_text_rom.mem (padded to 16384 for clean BRAM inference)
+    # Emit rtl/ui_text_rom.mem (32768 entries for clean BRAM inference)
     #   0..11999      5 screens x 30 rows x 80 cols
     #   12000..12255  "no moves" box (state 23): 4 rows x 64 (32 cols used), see STUCK_TEXT
-    #   12288..16383  info cards for grades D, C, B, A (state 19): 16 rows x 64 (52 cols used), see INFO_TEXT
-    rom = [0x20] * 16384
+    #   16384..21503  info / rules cards for grades F, D, C, B, A (states 19 and 25): 16 rows x 64 (52 cols used),
+    #                 see INFO_TEXT (F only in the rules card), padded to 32768
+    rom = [0x20] * 32768
     for s in range(5):
         for r in range(30):
             for c in range(80):
@@ -984,7 +1006,7 @@ def gen_ui_text_rom():
             assert len(line) <= 52, line
             for c, ch in enumerate(line):
                 assert ch in GLYPHS_6X11, (ch, line)
-                rom[12288 + g * 1024 + r * 64 + c] = ord(ch)
+                rom[16384 + g * 1024 + r * 64 + c] = ord(ch)
     out = os.path.join(RTL, "ui_text_rom.mem")
     with open(out, "w") as f:
         for v in rom:
@@ -1390,6 +1412,49 @@ def build_ppeem64():
     return grid
 
 
+def build_grad32(goose):
+    """WIN: the goose graduates - mortarboard + tassel, navy gown, diploma scroll."""
+    g = [row[:] for row in goose]
+    for y in range(16, 23):
+        for x in range(32):
+            if g[y][x] == 16: g[y][x] = 2      # gown
+            elif g[y][x] == 17: g[y][x] = 3
+    for x in range(17, 22): g[3][x] = 1          # mortarboard
+    g[4][14] = 1; g[4][24] = 1
+    for x in range(15, 24): g[4][x] = 21
+    g[4][19] = 8                                 # gold button
+    for x in range(16, 23): g[5][x] = 1
+    for x in range(17, 22): g[6][x] = 1
+    for y in (5, 6, 7): g[y][24] = 8             # tassel
+    g[8][24] = 8; g[8][25] = 8
+    for x in range(21, 27): g[17][x] = 1; g[19][x] = 1   # diploma scroll
+    g[18][20] = 1; g[18][27] = 1
+    for x in range(21, 27): g[18][x] = 6
+    g[18][23] = 10; g[18][24] = 10
+    return g
+
+
+def build_jobless32(goose):
+    """GAME OVER: the goose lost the job - rain cloud, a tear, carrying a cardboard box."""
+    g = [row[:] for row in goose]
+    for x in range(17, 21): g[1][x] = 31         # rain cloud
+    for x in range(15, 24): g[2][x] = 31
+    for x in range(14, 25): g[3][x] = 31
+    for x in range(15, 24): g[4][x] = 20
+    for y in (5, 6): g[y][16] = 14; g[y][22] = 14
+    g[10][19] = 14; g[11][19] = 14               # tear
+    g[13][25] = 15; g[14][24] = 15; g[14][26] = 15   # plant in the box
+    g[15][25] = 29; g[16][25] = 29
+    g[15][21] = 6; g[16][21] = 7; g[15][22] = 6; g[16][22] = 6   # papers
+    g[14][21] = 1; g[14][22] = 1
+    for x in range(18, 30): g[17][x] = 1; g[25][x] = 1           # box
+    for y in range(18, 25):
+        g[y][18] = 1; g[y][29] = 1
+        for x in range(19, 29): g[y][x] = 22 if y == 18 else 26
+    for x in range(22, 26): g[21][x] = 24
+    return g
+
+
 def gen_sprite_rom():
     goose32 = build_goose32()
     club32  = build_club32()
@@ -1403,6 +1468,8 @@ def gen_sprite_rom():
         ("blast24",  0x0BC0, 24, 24, make_grid(24, 24, BLAST_24)),  # 0x0BC0..0x0DFF
         ("goose32",  0x1000, 32, 32, goose32),                      # 0x1000..0x13FF
         ("club32",   0x1400, 32, 32, club32),                       # 0x1400..0x17FF
+        ("grad32",   0x1800, 32, 32, build_grad32(goose32)),        # 0x1800..0x1BFF (WIN)
+        ("jobless32",0x1C00, 32, 32, build_jobless32(goose32)),     # 0x1C00..0x1FFF (GAME OVER)
         ("ppeem64",  0x2000, 64, 64, ppeem64),                      # 0x2000..0x2FFF
     ]
     data = [0] * 16384
@@ -1429,7 +1496,7 @@ def gen_preview(sprites):
     except ImportError:
         return
     # Row 1: first 6 original sprites 4x; Row 2: goose32 4x, club32 4x, ppeem64 3x
-    img = Image.new("RGB", (820, 400), (24, 36, 77))
+    img = Image.new("RGB", (1000, 400), (24, 36, 77))
     x_off = 16
     for name, w, h, grid in sprites[:6]:
         for y in range(h):
