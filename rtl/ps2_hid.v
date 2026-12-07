@@ -1,6 +1,7 @@
-// Unified PS/2 Mouse & Keyboard Host Controller for Nexys A7 USB-HID PIC24 bridge.
-// Supports Boot-HID USB mice (drag-and-drop) and USB keyboards (WASD/Arrows/Space/1-3/Q/E/Z-V)
-// sharing PS2_CLK (F4) and PS2_DATA (B2) with automatic 0xFF/0xF2/0xF4 detection & hot-plug.
+// PS/2 Mouse Host Controller for the Nexys A7 USB-HID PIC24 bridge (PS2_CLK F4, PS2_DATA B2).
+// Supports Boot-HID USB mice (drag-and-drop) with automatic 0xFF/0xF2/0xF4 detection & hot-plug.
+// The game is mouse only: if a USB keyboard is plugged in it is detected (DEV_KBD) and its
+// bytes are ignored, so key presses can never be mistaken for mouse movement.
 module ps2_hid #(
     parameter LISTEN_CYCLES  = 6250000,  // 250 ms passive listen on startup at 25 MHz
     parameter INHIBIT_CYCLES = 2750,     // 110 us clock inhibit (>= 100 us spec)
@@ -19,7 +20,6 @@ module ps2_hid #(
     // Device status
     output reg  [1:0] dev_mode,   // 0=none/detecting, 1=mouse, 2=keyboard
     output wire mouse_active,
-    output wire kbd_active,
     output reg  rx_activity,      // 1-clk pulse on every valid PS/2 byte received
     output wire [3:0] dbg_mgr_st,
     output reg  [7:0] dbg_last_rx,
@@ -32,24 +32,11 @@ module ps2_hid #(
     output reg  btn_right,
     output reg  left_press,
     output reg  left_release,
-    output reg  right_press,
-    // Keyboard 1-clk action pulses
-    output reg  kbd_up,
-    output reg  kbd_down,
-    output reg  kbd_left,
-    output reg  kbd_right,
-    output reg  kbd_confirm,      // Space / Enter
-    output reg  kbd_slot_set,     // Keys 1/2/3 -> kbd_slot_val
-    output reg  [1:0] kbd_slot_val,
-    output reg  kbd_cycle_slot,   // Q / E / Tab
-    output reg  [3:0] kbd_quiz_toggle, // Z/X/C/V -> toggle quiz answer bits [3:0]
-    output reg  kbd_shuffle,      // R -> SHUFFLE helper
-    output reg  kbd_hammer        // H -> HAMMER helper
+    output reg  right_press
 );
     localparam [1:0] DEV_NONE = 2'd0, DEV_MOUSE = 2'd1, DEV_KBD = 2'd2;
 
     assign mouse_active = (dev_mode == DEV_MOUSE);
-    assign kbd_active   = (dev_mode == DEV_KBD);
 
     // Open-drain bidirectional line drivers
     reg ps2_clk_oe;
@@ -337,9 +324,6 @@ module ps2_hid #(
     reg [23:0] pkt_timer;
     reg        is_break;
     reg        is_ext;
-    reg        confirm_held;
-    reg [3:0]  quiz_held;
-    reg [1:0] help_held;   // R / H held (ignore typematic repeat)
     reg [21:0] quiet_cnt;
 
     assign dbg_mgr_st = mgr_st;
@@ -365,9 +349,6 @@ module ps2_hid #(
             pkt_timer       <= 24'd0;
             is_break        <= 1'b0;
             is_ext          <= 1'b0;
-            confirm_held    <= 1'b0;
-            quiz_held       <= 4'd0;
-            help_held       <= 2'd0;
             quiet_cnt       <= 22'd0;
             mouse_x         <= 10'd320;
             mouse_y         <= 10'd240;
@@ -376,17 +357,6 @@ module ps2_hid #(
             left_press      <= 1'b0;
             left_release    <= 1'b0;
             right_press     <= 1'b0;
-            kbd_up          <= 1'b0;
-            kbd_down        <= 1'b0;
-            kbd_left        <= 1'b0;
-            kbd_right       <= 1'b0;
-            kbd_confirm     <= 1'b0;
-            kbd_slot_set    <= 1'b0;
-            kbd_slot_val    <= 2'd0;
-            kbd_cycle_slot  <= 1'b0;
-            kbd_quiz_toggle <= 4'd0;
-            kbd_shuffle     <= 1'b0;
-            kbd_hammer      <= 1'b0;
         end else begin
             tx_req          <= 1'b0;
             if (rx_valid) begin
@@ -396,16 +366,6 @@ module ps2_hid #(
             left_press      <= 1'b0;
             left_release    <= 1'b0;
             right_press     <= 1'b0;
-            kbd_up          <= 1'b0;
-            kbd_down        <= 1'b0;
-            kbd_left        <= 1'b0;
-            kbd_right       <= 1'b0;
-            kbd_confirm     <= 1'b0;
-            kbd_slot_set    <= 1'b0;
-            kbd_cycle_slot  <= 1'b0;
-            kbd_quiz_toggle <= 4'd0;
-            kbd_shuffle     <= 1'b0;
-            kbd_hammer      <= 1'b0;
 
             case (mgr_st)
                 M_LISTEN: begin
@@ -684,7 +644,7 @@ module ps2_hid #(
                                 default: pkt_idx <= 2'd0;
                             endcase
                         end else begin
-                            // Keyboard Scan Code Set 2 (promotes DEV_NONE -> DEV_KBD on F0/E0 or non-sync key byte)
+                            // Non-mouse device (keyboard scan codes): promote DEV_NONE -> DEV_KBD and ignore it
                             if (rx_byte == 8'hF0) begin
                                 is_break <= 1'b1;
                                 dev_mode <= DEV_KBD;
@@ -700,46 +660,9 @@ module ps2_hid #(
                                     pkt_idx  <= 2'd0;
                                 end
                             end else begin
-                                // Decode confirmed DEV_KBD make/break
+                                // Keyboard key byte: not used (mouse only), just track F0 / E0 prefixes
                                 is_break <= 1'b0;
                                 is_ext   <= 1'b0;
-                                if (is_break) begin
-                                    if (rx_byte == 8'h29 || rx_byte == 8'h5A) confirm_held <= 1'b0;
-                                    if (rx_byte == 8'h1A) quiz_held[3] <= 1'b0;
-                                    if (rx_byte == 8'h22) quiz_held[2] <= 1'b0;
-                                    if (rx_byte == 8'h21) quiz_held[1] <= 1'b0;
-                                    if (rx_byte == 8'h2A) quiz_held[0] <= 1'b0;
-                                    if (rx_byte == 8'h2D) help_held[0] <= 1'b0;
-                                    if (rx_byte == 8'h33) help_held[1] <= 1'b0;
-                                end else begin
-                                    if (is_ext) begin
-                                        case (rx_byte)
-                                            8'h75: kbd_up    <= 1'b1; // Up Arrow
-                                            8'h72: kbd_down  <= 1'b1; // Down Arrow
-                                            8'h6B: kbd_left  <= 1'b1; // Left Arrow
-                                            8'h74: kbd_right <= 1'b1; // Right Arrow
-                                            8'h5A: if (!confirm_held) begin kbd_confirm <= 1'b1; confirm_held <= 1'b1; end // KP Enter
-                                        endcase
-                                    end else begin
-                                        case (rx_byte)
-                                            8'h1D: kbd_up    <= 1'b1; // W
-                                            8'h1B: kbd_down  <= 1'b1; // S
-                                            8'h1C: kbd_left  <= 1'b1; // A
-                                            8'h23: kbd_right <= 1'b1; // D
-                                            8'h29, 8'h5A: if (!confirm_held) begin kbd_confirm <= 1'b1; confirm_held <= 1'b1; end // Space / Enter
-                                            8'h16: begin kbd_slot_set <= 1'b1; kbd_slot_val <= 2'd0; end // '1'
-                                            8'h1E: begin kbd_slot_set <= 1'b1; kbd_slot_val <= 2'd1; end // '2'
-                                            8'h26: begin kbd_slot_set <= 1'b1; kbd_slot_val <= 2'd2; end // '3'
-                                            8'h15, 8'h24, 8'h0D: kbd_cycle_slot <= 1'b1; // Q / E / Tab
-                                            8'h2D: if (!help_held[0]) begin kbd_shuffle <= 1'b1; help_held[0] <= 1'b1; end // R -> SHUFFLE
-                                            8'h33: if (!help_held[1]) begin kbd_hammer  <= 1'b1; help_held[1] <= 1'b1; end // H -> HAMMER
-                                            8'h1A: if (!quiz_held[3]) begin kbd_quiz_toggle[3] <= 1'b1; quiz_held[3] <= 1'b1; end // Z -> SW3
-                                            8'h22: if (!quiz_held[2]) begin kbd_quiz_toggle[2] <= 1'b1; quiz_held[2] <= 1'b1; end // X -> SW2
-                                            8'h21: if (!quiz_held[1]) begin kbd_quiz_toggle[1] <= 1'b1; quiz_held[1] <= 1'b1; end // C -> SW1
-                                            8'h2A: if (!quiz_held[0]) begin kbd_quiz_toggle[0] <= 1'b1; quiz_held[0] <= 1'b1; end // V -> SW0
-                                        endcase
-                                    end
-                                end
                             end
                         end
                     end

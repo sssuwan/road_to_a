@@ -737,7 +737,7 @@ module renderer (
 
     function [7:0] hid_ch;
         input [1:0] mode;
-        input [3:0] idx; // 0..8 -> "MOUSE OK!" / "KEYBD OK!" / "Ws:XX CDn"
+        input [3:0] idx; // 0..8 -> "MOUSE OK!" / "USE MOUSE" / "Ws:XX CDn"
         input [3:0] st, cnt;
         input [7:0] lrx;
         input [1:0] lines;
@@ -755,17 +755,30 @@ module renderer (
                     4'd8: hid_ch = ahex(cnt);
                     default: hid_ch = 8'h20;
                 endcase
-            end else begin
-                case (idx)
-                    4'd0: hid_ch = (mode == 2'd1) ? 8'h4D : 8'h4B; // M/K
-                    4'd1: hid_ch = (mode == 2'd1) ? 8'h4F : 8'h45; // O/E
-                    4'd2: hid_ch = (mode == 2'd1) ? 8'h55 : 8'h59; // U/Y
-                    4'd3: hid_ch = (mode == 2'd1) ? 8'h53 : 8'h42; // S/B
-                    4'd4: hid_ch = (mode == 2'd1) ? 8'h45 : 8'h44; // E/D
+            end else if (mode == 2'd1) begin
+                case (idx) // "MOUSE OK!"
+                    4'd0: hid_ch = 8'h4D; // M
+                    4'd1: hid_ch = 8'h4F; // O
+                    4'd2: hid_ch = 8'h55; // U
+                    4'd3: hid_ch = 8'h53; // S
+                    4'd4: hid_ch = 8'h45; // E
                     4'd5: hid_ch = 8'h20;
                     4'd6: hid_ch = 8'h4F; // O
                     4'd7: hid_ch = 8'h4B; // K
                     4'd8: hid_ch = 8'h21; // !
+                    default: hid_ch = 8'h20;
+                endcase
+            end else begin
+                case (idx) // keyboard plugged in: "USE MOUSE" (the game is mouse only)
+                    4'd0: hid_ch = 8'h55; // U
+                    4'd1: hid_ch = 8'h53; // S
+                    4'd2: hid_ch = 8'h45; // E
+                    4'd3: hid_ch = 8'h20;
+                    4'd4: hid_ch = 8'h4D; // M
+                    4'd5: hid_ch = 8'h4F; // O
+                    4'd6: hid_ch = 8'h55; // U
+                    4'd7: hid_ch = 8'h53; // S
+                    4'd8: hid_ch = 8'h45; // E
                     default: hid_ch = 8'h20;
                 endcase
             end
@@ -2253,7 +2266,7 @@ module renderer (
             else if (scr1 == 3'd0 && cr1 == 5'd17 && cc1 < 7'd24 && ice_blocking)
                 rgb = 12'h27a;
             else if ((scr1 == 3'd1 && cr1 == 5'd24) || (scr1 == 3'd0 && cr1 == 5'd22 && cc1 < 7'd20))
-                rgb = (hid_mode == 2'd1) ? C_GREEN_T : (hid_mode == 2'd2) ? 12'h26b : 12'h778;
+                rgb = (hid_mode == 2'd1) ? C_GREEN_T : (hid_mode == 2'd2) ? C_RED_T : 12'h778;
             else if (scr1 == 3'd0 && cr1 == 5'd9 && cc1 >= 7'd9 && cc1 <= 7'd11 && move_hurry)
                 rgb = anim_cnt[3] ? C_RED_T : C_INK;
             else if (hb_lbl)

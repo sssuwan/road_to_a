@@ -7,8 +7,8 @@ module tb_game_ctrl;
     reg demo_jump = 0;
     reg [9:0] mouse_x = 0, mouse_y = 0;
     reg mouse_btn_left = 0, mouse_left_press = 0, mouse_left_release = 0, mouse_right_press = 0;
-    reg kbd_slot_set = 0, kbd_cycle_slot = 0;
-    reg [1:0] kbd_slot_val = 0;
+    reg slot_set = 0;
+    reg [1:0] slot_val = 0;
     reg [2:0] drag_w = 3'd1, drag_h = 3'd1;
     reg [63:0] ghost_mask = 64'hf;
     reg ghost_fits = 1;
@@ -49,7 +49,7 @@ module tb_game_ctrl;
         .mouse_x(mouse_x), .mouse_y(mouse_y), .mouse_btn_left(mouse_btn_left),
         .mouse_left_press(mouse_left_press), .mouse_left_release(mouse_left_release),
         .mouse_right_press(mouse_right_press),
-        .kbd_slot_set(kbd_slot_set), .kbd_slot_val(kbd_slot_val), .kbd_cycle_slot(kbd_cycle_slot),
+        .slot_set(slot_set), .slot_val(slot_val),
         .drag_w(drag_w), .drag_h(drag_h),
         .ghost_mask(ghost_mask), .ghost_fits(ghost_fits), .sel_shape_color(sel_shape_color),
         .clear_mask(clear_mask), .n_clear(5'd1), .occupied(occupied), .ice(ice),

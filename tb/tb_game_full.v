@@ -350,7 +350,7 @@ module tb_game_full;
             ok = 0; if (fail_id == 0) fail_id = 94;
         end
 
-        // 8. End-to-end PS/2 Keyboard fallback: 0xFF/0xF2/0xF4 init + Right + Down + '2' + Space places Tray 1 at (1,1) -> cell 9
+        // 8. Mouse only: a USB keyboard is detected but ignored (Right + Down + '2' + Space must NOT place anything)
         reset_game(3'd0);
         force dut.u_gc.tray1 = 4'd9; // 1x1 block in Slot 1
         ps2_recv_cmd();              // 0xFF Reset
@@ -363,14 +363,15 @@ module tb_game_full;
         ps2_recv_cmd();              // 0xF4 Enable Scanning
         ps2_send_byte(8'hFA);
         repeat (40) @(posedge CLK);
-        if (!dut.kbd_active) begin ok = 0; if (fail_id == 0) fail_id = 95; end
-        ps2_send_byte(8'hE0); ps2_send_byte(8'h74); // Right Arrow -> col=1
-        ps2_send_byte(8'hE0); ps2_send_byte(8'h72); // Down Arrow  -> row=1
-        ps2_send_byte(8'h1E);                       // '2' -> Slot 1
-        ps2_send_byte(8'h29);                       // Space -> Place!
+        if (dut.u_hid.dev_mode !== 2'd2 || dut.mouse_active || LED16_G !== 1'b0) begin ok = 0; if (fail_id == 0) fail_id = 95; end
+        ps2_send_byte(8'hE0); ps2_send_byte(8'h74); // Right Arrow
+        ps2_send_byte(8'hE0); ps2_send_byte(8'h72); // Down Arrow
+        ps2_send_byte(8'h1E);                       // '2'
+        ps2_send_byte(8'h29);                       // Space
         ps2_send_byte(8'hF0); ps2_send_byte(8'h29); // Release Space
-        wait_state(5'd1, 96);
-        if (dut.occupied[9] !== 1'b1 || dut.score !== 14'd1) begin
+        repeat (2000) @(posedge CLK);
+        if (dut.u_gc.state !== 5'd1) begin ok = 0; if (fail_id == 0) fail_id = 96; end
+        if (dut.occupied !== 64'd0 || dut.score !== 14'd0 || dut.u_gc.cursor_row !== 3'd0 || dut.u_gc.cursor_col !== 3'd0) begin
             ok = 0; if (fail_id == 0) fail_id = 97;
         end
         release dut.u_gc.tray1;

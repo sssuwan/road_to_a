@@ -21,9 +21,8 @@ module game_ctrl #(
     input  wire mouse_left_press,
     input  wire mouse_left_release,
     input  wire mouse_right_press,
-    input  wire kbd_slot_set,
-    input  wire [1:0] kbd_slot_val,
-    input  wire kbd_cycle_slot,
+    input  wire slot_set,         // SW1-3 flipped: pick tray slot slot_val
+    input  wire [1:0] slot_val,
     input  wire [2:0] drag_w,
     input  wire [2:0] drag_h,
     input  wire [63:0] ghost_mask,
@@ -411,15 +410,15 @@ module game_ctrl #(
                     if (pulse_l && cursor_col > 3'd0) begin cursor_col <= cursor_col - 3'd1; sfx_move <= 1'b1; end
                     if (pulse_r && cursor_col < 3'd7) begin cursor_col <= cursor_col + 3'd1; sfx_move <= 1'b1; end
 
-                    // Keyboard slot selection ('1'/'2'/'3' and Q/E/Tab cycle)
-                    if (kbd_slot_set) begin
-                        sel_idx <= kbd_slot_val; dragging <= 1'b0; sfx_move <= 1'b1;
+                    // Switch slot selection (SW1 / SW2 / SW3)
+                    if (slot_set) begin
+                        sel_idx <= slot_val; dragging <= 1'b0; sfx_move <= 1'b1;
                     end
 
-                    // Primary mouse drag-and-drop, right-click & keyboard slot cycle
+                    // Primary mouse drag-and-drop, right-click cycles the slot
                     if (mouse_right_press && dragging) begin
                         dragging <= 1'b0;
-                    end else if ((mouse_right_press && !dragging) || kbd_cycle_slot) begin
+                    end else if (mouse_right_press && !dragging) begin
                         if (sel_idx == 2'd0) begin
                             if (!slot_used[1]) sel_idx <= 2'd1;
                             else if (!slot_used[2]) sel_idx <= 2'd2;

@@ -12,7 +12,7 @@
 |---|---|
 | `top` | Wires everything, pins, switch / button edges, LED outputs |
 | `input_conditioner` | Debounces the 5 buttons, 1-clock pulse per press |
-| `ps2_hid` | USB mouse on J5 (through the board's USB-to-PS/2 bridge): cursor and buttons. It can also read a keyboard, but the game is played with the mouse only, so no screen or document uses keys |
+| `ps2_hid` | USB mouse on J5 (through the board's USB-to-PS/2 bridge): cursor and buttons. The game is mouse only: a keyboard plugged in is detected and ignored |
 | `game_ctrl` | **The only module that changes the game.** Main state machine (below) |
 | `level_ctrl` | Grade from the score (F 0, D 150, C 400, B 750, A 1200) and which hazards are on |
 | `score_unit` | Score register: add, subtract with a floor, reset to a grade start |

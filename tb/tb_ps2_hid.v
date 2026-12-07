@@ -10,18 +10,12 @@ module tb_ps2_hid;
     assign ps2_data = dev_data_low ? 1'b0 : 1'bz;
 
     wire [1:0] dev_mode;
-    wire mouse_active, kbd_active, rx_activity;
+    wire mouse_active, rx_activity;
     wire [3:0] dbg_mgr_st, dbg_rx_cnt;
     wire [7:0] dbg_last_rx;
     wire [1:0] dbg_lines;
     wire [9:0] mouse_x, mouse_y;
     wire btn_left, btn_right, left_press, left_release, right_press;
-    wire kbd_up, kbd_down, kbd_left, kbd_right, kbd_confirm;
-    wire kbd_slot_set, kbd_cycle_slot;
-    wire [1:0] kbd_slot_val;
-    wire [3:0] kbd_quiz_toggle;
-    wire kbd_shuffle, kbd_hammer;
-    integer n_shuf = 0, n_ham = 0;
 
     ps2_hid #(
         .LISTEN_CYCLES(40),
@@ -36,17 +30,13 @@ module tb_ps2_hid;
     ) dut (
         .clk(clk), .rst_n(rst_n),
         .ps2_clk(ps2_clk), .ps2_data(ps2_data),
-        .dev_mode(dev_mode), .mouse_active(mouse_active), .kbd_active(kbd_active),
+        .dev_mode(dev_mode), .mouse_active(mouse_active),
         .rx_activity(rx_activity),
         .dbg_mgr_st(dbg_mgr_st), .dbg_last_rx(dbg_last_rx),
         .dbg_rx_cnt(dbg_rx_cnt), .dbg_lines(dbg_lines),
         .mouse_x(mouse_x), .mouse_y(mouse_y),
         .btn_left(btn_left), .btn_right(btn_right),
-        .left_press(left_press), .left_release(left_release), .right_press(right_press),
-        .kbd_up(kbd_up), .kbd_down(kbd_down), .kbd_left(kbd_left), .kbd_right(kbd_right),
-        .kbd_confirm(kbd_confirm), .kbd_slot_set(kbd_slot_set), .kbd_slot_val(kbd_slot_val),
-        .kbd_cycle_slot(kbd_cycle_slot), .kbd_quiz_toggle(kbd_quiz_toggle),
-        .kbd_shuffle(kbd_shuffle), .kbd_hammer(kbd_hammer)
+        .left_press(left_press), .left_release(left_release), .right_press(right_press)
     );
 
     always #20 clk = ~clk; // 25 MHz
@@ -54,24 +44,11 @@ module tb_ps2_hid;
     reg fail = 0;
     reg [8:0] captured_tx = 9'd0;
     reg seen_lp, seen_lr, seen_rp;
-    reg seen_u, seen_d, seen_l, seen_r, seen_conf, seen_slot, seen_cyc;
-    reg [1:0] last_slot;
-    reg [3:0] seen_quiz;
 
     always @(posedge clk) begin
         if (left_press)     seen_lp <= 1'b1;
         if (left_release)   seen_lr <= 1'b1;
         if (right_press)    seen_rp <= 1'b1;
-        if (kbd_up)         seen_u <= 1'b1;
-        if (kbd_down)       seen_d <= 1'b1;
-        if (kbd_left)       seen_l <= 1'b1;
-        if (kbd_right)      seen_r <= 1'b1;
-        if (kbd_confirm)    seen_conf <= 1'b1;
-        if (kbd_slot_set) begin seen_slot <= 1'b1; last_slot <= kbd_slot_val; end
-        if (kbd_cycle_slot) seen_cyc <= 1'b1;
-        seen_quiz <= seen_quiz | kbd_quiz_toggle;
-        if (kbd_shuffle) n_shuf = n_shuf + 1;
-        if (kbd_hammer)  n_ham  = n_ham + 1;
     end
 
     task recv_host_cmd;
@@ -162,10 +139,9 @@ module tb_ps2_hid;
         send_mouse_pkt(8'b0001_1010, 8'h00, 8'hFF); // clamp y=0, right press
         if (mouse_x !== 10'd134 || mouse_y !== 10'd0 || !btn_right || !seen_rp) fail = 1;
 
-        // ---- TEST 2: Reset & USB Keyboard Init (0xFF -> FA/AA -> 0xF2 -> FA/AB/83 -> 0xF4 -> FA) ----
+        // ---- TEST 2: USB Keyboard plugged in (0xFF -> FA/AA -> 0xF2 -> FA/AB/83 -> 0xF4 -> FA) ----
+        // The game is mouse only: the keyboard is detected and every key byte is ignored.
         rst_n = 0; repeat (5) @(negedge clk); rst_n = 1;
-        seen_u = 0; seen_d = 0; seen_l = 0; seen_r = 0; seen_conf = 0;
-        seen_slot = 0; seen_cyc = 0; seen_quiz = 4'd0;
 
         recv_host_cmd(cmd, par);
         if (cmd !== 8'hFF) fail = 1;
@@ -182,7 +158,8 @@ module tb_ps2_hid;
         if (cmd !== 8'hF4) fail = 1;
         dev_send_byte(8'hFA);
         repeat (10) @(posedge clk);
-        if (!kbd_active || dev_mode !== 2'd2) begin $display("FAIL ps2_hid: kbd not active"); fail = 1; end
+        if (mouse_active || dev_mode !== 2'd2) begin $display("FAIL ps2_hid: keyboard not detected"); fail = 1; end
+        seen_lp = 0; seen_lr = 0; seen_rp = 0;
 
         // Extended Arrow Up/Down/Left/Right + Space (with break) + '2' + Tab + 'Z'
         dev_send_byte(8'hE0); dev_send_byte(8'h75); // Up
@@ -200,13 +177,10 @@ module tb_ps2_hid;
         dev_send_byte(8'h2D); dev_send_byte(8'hF0); dev_send_byte(8'h2D);
         dev_send_byte(8'h33); dev_send_byte(8'hF0); dev_send_byte(8'h33);
         repeat (10) @(posedge clk);
-        if (n_shuf != 2 || n_ham != 1) begin
-            $display("FAIL ps2_hid: helper keys shuffle=%0d (exp 2) hammer=%0d (exp 1)", n_shuf, n_ham);
-            fail = 1;
-        end
-        if (!seen_u || !seen_d || !seen_l || !seen_r || !seen_conf || !seen_slot || last_slot !== 2'd1 || !seen_cyc || seen_quiz !== 4'b1000) begin
-            $display("FAIL ps2_hid: kbd flags u=%b d=%b l=%b r=%b c=%b sl=%b/%0d cyc=%b q=%b",
-                     seen_u, seen_d, seen_l, seen_r, seen_conf, seen_slot, last_slot, seen_cyc, seen_quiz);
+        // key bytes must never move the cursor or click
+        if (mouse_active || mouse_x !== 10'd320 || mouse_y !== 10'd240 || btn_left || btn_right ||
+            seen_lp || seen_lr || seen_rp) begin
+            $display("FAIL ps2_hid: keyboard bytes leaked into mouse x=%0d y=%0d", mouse_x, mouse_y);
             fail = 1;
         end
 
@@ -231,7 +205,7 @@ module tb_ps2_hid;
         if (cmd !== 8'hF4) begin $display("FAIL ps2_hid: fallback exp F4 got %h", cmd); fail = 1; end
         dev_send_byte(8'hFA);
         repeat (10) @(posedge clk);
-        if (kbd_active) begin $display("FAIL ps2_hid: wrongly guessed KEYBD on timeout!"); fail = 1; end
+        if (dev_mode == 2'd2) begin $display("FAIL ps2_hid: wrongly guessed KEYBD on timeout!"); fail = 1; end
         // Send first real mouse packet cleanly; must BOTH promote DEV_MOUSE & apply (+15, +5) movement!
         send_mouse_pkt(8'b0000_1001, 8'd15, 8'd5);
         if (!mouse_active || mouse_x !== 10'd335 || mouse_y !== 10'd235 || !btn_left) begin

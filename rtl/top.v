@@ -123,34 +123,25 @@ module top (
     end
 
     wire [1:0] hid_mode;
-    wire mouse_active, kbd_active, rx_activity;
+    wire mouse_active, rx_activity;
     wire [3:0] hid_dbg_st, hid_dbg_cnt;
     wire [7:0] hid_dbg_rx;
     wire [1:0] hid_dbg_lines;
     wire [9:0] mouse_x, mouse_y;
     wire mouse_btn_left, mouse_btn_right;
     wire mouse_left_press, mouse_left_release, mouse_right_press;
-    wire kbd_up, kbd_down, kbd_left, kbd_right, kbd_confirm;
-    wire kbd_slot_set, kbd_cycle_slot;
-    wire [1:0] kbd_slot_val;
-    wire [3:0] kbd_quiz_toggle;
-    wire kbd_shuffle, kbd_hammer;
 
     ps2_hid u_hid(
         .clk(clk), .rst_n(rst_n),
         .ps2_clk(PS2_CLK), .ps2_data(PS2_DATA),
-        .dev_mode(hid_mode), .mouse_active(mouse_active), .kbd_active(kbd_active),
+        .dev_mode(hid_mode), .mouse_active(mouse_active),
         .rx_activity(rx_activity),
         .dbg_mgr_st(hid_dbg_st), .dbg_last_rx(hid_dbg_rx),
         .dbg_rx_cnt(hid_dbg_cnt), .dbg_lines(hid_dbg_lines),
         .mouse_x(mouse_x), .mouse_y(mouse_y),
         .btn_left(mouse_btn_left), .btn_right(mouse_btn_right),
         .left_press(mouse_left_press), .left_release(mouse_left_release),
-        .right_press(mouse_right_press),
-        .kbd_up(kbd_up), .kbd_down(kbd_down), .kbd_left(kbd_left), .kbd_right(kbd_right),
-        .kbd_confirm(kbd_confirm), .kbd_slot_set(kbd_slot_set), .kbd_slot_val(kbd_slot_val),
-        .kbd_cycle_slot(kbd_cycle_slot), .kbd_quiz_toggle(kbd_quiz_toggle),
-        .kbd_shuffle(kbd_shuffle), .kbd_hammer(kbd_hammer)
+        .right_press(mouse_right_press)
     );
 
     // Helpers and auto play: SW9 = SHUFFLE, SW8 = HAMMER (on the rising edge), SW7 = auto play
@@ -160,8 +151,8 @@ module top (
         if (!rst_n) begin help_sw_prev <= 2'b00; rules_sw_prev <= 1'b0; end
         else begin help_sw_prev <= sw_s1[9:8]; rules_sw_prev <= sw_s1[6]; end
     end
-    wire shuffle_req = (sw_s1[9] & ~help_sw_prev[1]) | kbd_shuffle;
-    wire hammer_req  = (sw_s1[8] & ~help_sw_prev[0]) | kbd_hammer;
+    wire shuffle_req = sw_s1[9] & ~help_sw_prev[1];
+    wire hammer_req  = sw_s1[8] & ~help_sw_prev[0];
     wire rules_req   = sw_s1[6] ^ rules_sw_prev;     // SW6 flipped either way: open / close the rules card
 
     // Tray slot by switch: flip SW1 / SW2 / SW3 (either way) = SLOT 1 / 2 / 3 (slot index 0 / 1 / 2).
@@ -321,21 +312,17 @@ module top (
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) quiz_mouse_xor <= 4'd0;
         else if (gc_quiz_start || gc_quiz_clear) quiz_mouse_xor <= 4'd0;
-        else begin
-            if (hit_quiz_sw)
-                quiz_mouse_xor[2'd3 - quiz_sw_col] <= ~quiz_mouse_xor[2'd3 - quiz_sw_col];
-            else if (gc_state == 5'd6 && (kbd_quiz_toggle != 4'd0))
-                quiz_mouse_xor <= quiz_mouse_xor ^ kbd_quiz_toggle;
-        end
+        else if (hit_quiz_sw)
+            quiz_mouse_xor[2'd3 - quiz_sw_col] <= ~quiz_mouse_xor[2'd3 - quiz_sw_col];
     end
     // auto play answers the quiz correctly
     wire [3:0] eff_qans = auto_on ? qresult : (sw_s1[3:0] ^ quiz_mouse_xor);
 
-    wire eff_u = pulse[0] | kbd_up;
-    wire eff_l = pulse[1] | kbd_left;
-    wire eff_d = pulse[2] | kbd_down;
-    wire eff_r = pulse[3] | kbd_right;
-    wire eff_c = pulse[4] | kbd_confirm;
+    wire eff_u = pulse[0];
+    wire eff_l = pulse[1];
+    wire eff_d = pulse[2];
+    wire eff_r = pulse[3];
+    wire eff_c = pulse[4];
 
     quiz_gen #(.QUIZ_SEC(15)) u_quiz(
         .clk(clk), .rst_n(rst_n), .start(gc_quiz_start), .clear(gc_quiz_clear),
@@ -355,7 +342,7 @@ module top (
         .mouse_x(mouse_x), .mouse_y(mouse_y), .mouse_btn_left(mouse_btn_left),
         .mouse_left_press(mouse_left_press), .mouse_left_release(mouse_left_release),
         .mouse_right_press(mouse_right_press),
-        .kbd_slot_set(kbd_slot_set | sw_slot_set), .kbd_slot_val(kbd_slot_set ? kbd_slot_val : sw_slot_val), .kbd_cycle_slot(kbd_cycle_slot),
+        .slot_set(sw_slot_set), .slot_val(sw_slot_val),
         .drag_w(pc_w), .drag_h(pc_h),
         .ghost_mask(ghost_mask), .ghost_fits(ghost_fits), .sel_shape_color(pc_color),
         .clear_mask(line_mask), .n_clear(n_clear), .occupied(occupied), .ice(ice),
@@ -485,8 +472,8 @@ module top (
     assign LED[15]   = (gc_state == 5'd14) ? 1'b1 :
                        (gc_state == 5'd15) ? blink[23] : 1'b0;
 
-    // RGB LED LD16: Red = bomb danger (<=2 moves), Green = USB mouse/keybd active, Blue = PS/2 byte activity pulse
+    // RGB LED LD16: Red = bomb danger (<=2 moves), Green = USB mouse active, Blue = PS/2 byte activity pulse
     assign LED16_R = (bomb_active && bomb_count <= 4'd2) ? blink[23] : 1'b0;
-    assign LED16_G = mouse_active ? 1'b1 : (kbd_active ? blink[23] : 1'b0);
+    assign LED16_G = mouse_active;
     assign LED16_B = (hid_rx_flash != 21'd0);
 endmodule
