@@ -119,7 +119,7 @@ Board cell index = `row*8 + col` (row0 top). Vector bit `i` = cell i.
 ## game_ctrl #(CLEAR_FX_CYCLES=16, CUTSCENE_CYCLES=24) (main FSM — only writer of game state)
 - 19 states (`[4:0]`): 0=INIT .. 15=WIN, 16=ROTATE, 17=CLEAR_FX, 18=CUTSCENE.
 - Handles primary mouse drag-and-drop (`mouse_x/y`, `mouse_btn_left`, `mouse_left_press/release`, `mouse_right_press`, `drag_w/h` -> `dragging`, `drag_slot`, `sel_idx`), `demo_jump` override (`SW[15:11]` F..A), quiz mouse submit (`quiz_click_submit`) & abort (`quiz_clear`), plus full `BTNU/D/L/R/C` + `SW[1:0]` support.
-- Handles INIT (2-cycle clear), PLAY, PLACE, CLEAR -> CLEAR_FX (`fx_mask`, `fx_phase` flash+dissolve before `clear_en`), BOMB, EXPLODE, QUIZ -> CUTSCENE (mode 2 `ppeem` demotion smash + floor cut), HAZARD, LEVEL -> CUTSCENE (mode 1 `goose` promotion power beam + `+50` bonus), REFILL, CHECK (192-cycle game-over scan + final_grade latch), TIMEOUT, MELT (reload ice_timer), ROTATE (90 deg CW in Grade A every 40s), START, GAME_OVER, WIN.
+- Handles INIT (2-cycle clear), PLAY, PLACE, CLEAR -> CLEAR_FX (`fx_mask`, `fx_phase` flash+dissolve before `clear_en`), BOMB, EXPLODE, QUIZ -> CUTSCENE (mode 2 `ppeem` demotion smash + floor cut), HAZARD, LEVEL -> CUTSCENE (mode 1 `goose` promotion power beam + `+30` bonus), REFILL, CHECK (192-cycle game-over scan + final_grade latch), TIMEOUT, MELT (reload ice_timer), ROTATE (90 deg CW in Grade A every 40s), START, GAME_OVER, WIN.
 
 ## top
 - in: `CLK100MHZ`, `CPU_RESETN`, `BTNU/D/L/R/C`, `SW[15:0]` (`SW[15:11]`=demo F..A, `SW[10]`=mute, `SW[3:0]`=quiz, `SW[1:0]`=tray backup)

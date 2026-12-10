@@ -642,7 +642,7 @@ module game_ctrl #(
                             sfx_win <= 1'b1;
                             state <= S_WIN;
                         end else if (grade_of_score(score) > grade) begin
-                            boost_tmp = (score + 14'd50 >= 14'd2000) ? 14'd1999 : (score + 14'd50);
+                            boost_tmp = (score + 14'd30 >= 14'd2000) ? 14'd1999 : (score + 14'd30);
                             cut_mode <= 2'd1;
                             cut_old_grade <= grade;
                             cut_new_grade <= grade_of_score(boost_tmp);

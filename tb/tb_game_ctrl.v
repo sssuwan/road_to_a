@@ -130,12 +130,12 @@ module tb_game_ctrl;
         while (!lvl_chk_en && guard < 20) begin step; guard = guard + 1; end
         if (!lvl_chk_en) fail = 1;
 
-        // Grade promotion triggers Goose Cutscene (S_CUTSCENE = 18, cut_mode = 1, +50 bonus)
+        // Grade promotion triggers Goose Cutscene (S_CUTSCENE = 18, cut_mode = 1, +30 bonus)
         wait_state(5'd1);
         @(negedge clk); sel_sw = 2'd2; score = 14'd160; grade = 3'd0; step;
         @(negedge clk); pc = 1; step; @(negedge clk); pc = 0;
         wait_state(5'd18);
-        if (cut_mode !== 2'd1 || cut_old_grade !== 3'd0 || cut_new_grade !== 3'd1 || cut_new_score !== 14'd210) fail = 1;
+        if (cut_mode !== 2'd1 || cut_old_grade !== 3'd0 || cut_new_grade !== 3'd1 || cut_new_score !== 14'd190) fail = 1;
         wait_state(5'd1);
         score = 14'd0; grade = 3'd0;
 

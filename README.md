@@ -17,7 +17,7 @@ The player is a student (a goose) who starts at grade **F** and has to reach **A
 
 - Drag one of the 3 tray blocks onto the board: **+1 point per cell**. A full row or column clears for **10 x n²** points (n = lines cleared at once).
 - Grades: **F 0, D 150, C 400, B 750, A 1200, WIN at 2000** points. The goose walks along the grade road and picks up one school item per grade (D backpack, C necktie, B sunglasses, A golden backpack).
-- **Move timer (D, B, A):** 20 s per move, a timeout costs 20 points (never below the start score of the grade).
+- **Move timer (D, C, B, A):** 20 s per move, a timeout costs 20 points (never below the start score of the grade).
 - **Ice (D, B, A):** every 5 moves, 3 cells freeze for 40 s. A row or column with ice cannot clear.
 - **Bomb (C, B, A):** counts down by one each move from 8. Clear its row or column to defuse it (+50). At 0 it explodes (row and column destroyed) and a **15 s logic quiz** opens (AND / OR / XOR / ADD on 4 bits): right = +30, wrong or too late = down one grade.
 - **Board rotation (A, stretch goal):** every 40 s the board, ice and bomb turn 90° clockwise, with a 3 s warning (countdown banner, flashing grid, board shake, tick sound).
